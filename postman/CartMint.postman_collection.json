@@ -1,0 +1,178 @@
+{
+  "info": {
+    "name": "CartMint local API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "key",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Start session",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/session",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"csrf\",pm.response.json().csrf);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Create private demo customer",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/demo",
+        "header": [
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "3. Refresh CSRF after sign-in",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/session",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"csrf\",pm.response.json().csrf);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. View catalog and start checkout key",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/products",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"key\",pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Checkout (repeat to verify idempotency)",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders",
+        "header": [
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requestKey\": \"{{key}}\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 1\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"id\",pm.response.json().order.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Simulate failure",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{id}}/payments",
+        "header": [
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"outcome\": \"FAIL\"\n}"
+        }
+      }
+    },
+    {
+      "name": "7. Retry successfully",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{id}}/payments",
+        "header": [
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"outcome\": \"SUCCESS\"\n}"
+        }
+      }
+    },
+    {
+      "name": "8. Order history",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/orders",
+        "header": []
+      }
+    }
+  ]
+}
