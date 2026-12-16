@@ -1,0 +1,21 @@
+services:
+  db:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/mysql
+  app:
+    ports: !reset []
+    environment:
+      SENTRY_ENABLED: "false"
+      SENTRY_DSN: ""
+      SENTRY_ENVIRONMENT: test
+      SENTRY_TRACES_SAMPLE_RATE: "0"
+      ADMIN_EMAIL: ci-admin@example.invalid
+      ADMIN_PASSWORD: ${CI_ADMIN_PASSWORD:?run through ci/stack.sh}
+    build:
+      args:
+        VITE_SENTRY_DSN: ""
+        VITE_SENTRY_ENVIRONMENT: test
+networks:
+  default:
+    internal: true

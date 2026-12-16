@@ -5,6 +5,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import { reportUnexpected } from "./monitoring";
 import { api, session, message, money } from "./store";
 
 function ErrorBox({ error }) {
@@ -284,7 +285,7 @@ export function Inventory({ user, products, refresh }) {
       setSaved("Inventory saved.");
     } catch (ex) {
       setError(message(ex));
-      await refresh().catch(() => {});
+      await refresh().catch(reportUnexpected);
     } finally {
       setBusy(false);
     }

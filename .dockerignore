@@ -4,3 +4,11 @@ target
 .git
 .env
 *.zip
+
+**/.env*
+**/.sentryclirc
+**/sentry.properties
+e2e/
+ci/
+.github/
+frontend/private-maps/

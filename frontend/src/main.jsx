@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import "./monitoring";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   HashRouter,
@@ -23,11 +24,11 @@ function App() {
   const [working, setWorking] = useState(false);
   const gate = useRef(false),
     navigate = useNavigate();
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const { data } = await api.get("/products");
     setProducts(data);
-  }
-  async function load() {
+  }, []);
+  const load = useCallback(async () => {
     setLoadingError("");
     try {
       const [u] = await Promise.all([session(), refresh()]);
@@ -36,10 +37,10 @@ function App() {
     } catch (e) {
       setLoadingError(message(e));
     }
-  }
+  }, [refresh]);
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
   useEffect(() => {
     sessionStorage.setItem("cm.cart", JSON.stringify(cart));
   }, [cart]);
