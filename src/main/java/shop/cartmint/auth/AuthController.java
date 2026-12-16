@@ -39,11 +39,6 @@ public class AuthController {
 
   public record Session(String email, String role, String csrf) {}
 
-  @GetMapping("/health")
-  public Map<String, String> health() {
-    return Map.of("status", "UP");
-  }
-
   @GetMapping("/session")
   public Session session(Authentication a, CsrfToken csrf) {
     return new Session(

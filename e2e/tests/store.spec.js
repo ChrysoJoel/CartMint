@@ -1,10 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-const categories = {
-  Stationery: ['Field Notes Trio', 'Contour Pen Set'],
-  Workspace: ['Arc Desk Lamp', 'Stoneware Cup'],
-  Everyday: ['Studio Carry Tote', 'Trail Flask'],
-};
+const { categories, notebook, price, count } = require('../catalog');
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.route('**/*', route => {
@@ -16,7 +12,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   });
   const response = await page.goto('/');
   expect(response.status()).toBe(200);
-  await expect(page.locator('article')).toHaveCount(6);
+  await expect(page.locator('article')).toHaveCount(count);
 });
 
 test('homepage, seeded products and images', async ({ page }) => {
@@ -29,7 +25,7 @@ test('homepage, seeded products and images', async ({ page }) => {
     await expect(card.getByRole('button', { name: /Add to bag/ })).toBeEnabled();
   }
   await expect.poll(() => page.locator('img').evaluateAll(images =>
-    images.filter(i => i.complete && i.naturalWidth > 0).length)).toBe(7);
+    images.filter(i => i.complete && i.naturalWidth > 0).length)).toBe(count + 1);
 });
 
 test('search and categories combine and reset', async ({ page }) => {
@@ -46,7 +42,7 @@ test('search and categories combine and reset', async ({ page }) => {
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(titles).toHaveText(['Arc Desk Lamp']);
   await search.clear();
-  await expect(titles).toHaveCount(6);
+  await expect(titles).toHaveCount(count);
 });
 
 test('account, shop and empty bag navigation', async ({ page }) => {
@@ -58,20 +54,20 @@ test('account, shop and empty bag navigation', async ({ page }) => {
   await page.getByRole('link', { name: 'Bag 0' }).click();
   await expect(page).toHaveURL(/#\/cart$/);
   await page.getByRole('link', { name: /Explore the collection/ }).click();
-  await expect(page.locator('article')).toHaveCount(6);
+  await expect(page.locator('article')).toHaveCount(count);
 });
 
 test('guest bag persists, recalculates and empties', async ({ page }) => {
-  await page.locator('article').filter({ hasText: 'Field Notes Trio' }).getByRole('button').click();
+  await page.locator('article').filter({ hasText: notebook }).getByRole('button').click();
   await page.getByRole('link', { name: 'Bag 1' }).click();
-  await expect(page.getByText('Subtotal ₹349')).toBeVisible();
-  await page.getByLabel('Increase Field Notes Trio').click();
+  await expect(page.getByText(`Subtotal ₹${price}`)).toBeVisible();
+  await page.getByLabel(`Increase ${notebook}`).click();
   await page.reload();
-  await expect(page.getByText('Subtotal ₹698')).toBeVisible();
+  await expect(page.getByText(`Subtotal ₹${price * 2}`)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Bag 2' })).toBeVisible();
-  const minus = page.getByLabel('Decrease Field Notes Trio');
+  const minus = page.getByLabel(`Decrease ${notebook}`);
   await minus.click();
-  await expect(page.getByText('Subtotal ₹349')).toBeVisible();
+  await expect(page.getByText(`Subtotal ₹${price}`)).toBeVisible();
   await minus.click();
   await expect(page.getByText('Your bag is empty.')).toBeVisible();
 });

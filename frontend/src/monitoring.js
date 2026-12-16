@@ -15,8 +15,8 @@ function minimize(event) {
   return event;
 }
 
-if (dsn) {
-  Sentry.init({
+export function monitoringOptions() {
+  return {
     dsn,
     environment,
     sendDefaultPii: false,
@@ -30,10 +30,14 @@ if (dsn) {
     beforeSend(event) {
       if (!event.exception?.values?.length) return null;
       for (const error of event.exception.values) {
+        if (error.mechanism) delete error.mechanism.data;
         error.value = "[redacted]";
         if (!/^[A-Za-z]+Error$|^Error$/.test(error.type)) error.type = "Error";
         for (const frame of error.stacktrace?.frames || []) {
           frame.filename = frame.filename?.split(/[?#]/)[0];
+          delete frame.context_line;
+          delete frame.pre_context;
+          delete frame.post_context;
           delete frame.vars;
           delete frame.abs_path;
         }
@@ -46,5 +50,17 @@ if (dsn) {
       event.spans = [];
       return event;
     },
-  });
+  };
+}
+
+if (dsn && !import.meta.env.TEST) {
+  Sentry.init(monitoringOptions());
+}
+
+// Do not forward Axios errors: they may contain form data, URLs and headers.
+export function reportUnexpected(error) {
+  const status = error?.response?.status;
+  if (!Sentry.isInitialized() || error?.code === "ERR_CANCELED" ||
+      (status >= 400 && status < 500)) return;
+  Sentry.captureException(new Error("Unexpected storefront failure"));
 }

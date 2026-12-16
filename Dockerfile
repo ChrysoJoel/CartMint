@@ -1,4 +1,4 @@
-FROM node:22-alpine AS ui
+FROM node:22-alpine@sha256:c6834eda01ece9cb38a4d7fac12d334f212bc6361196d8f2346a79ee2b8677bf AS ui
 WORKDIR /ui
 COPY frontend/package*.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ ARG VITE_SENTRY_DSN
 ARG VITE_SENTRY_ENVIRONMENT=production
 RUN npm run build
 
-FROM maven:3.9-eclipse-temurin-21 AS backend
+FROM maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320 AS backend
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -B -ntp dependency:go-offline
@@ -15,7 +15,7 @@ COPY src src
 COPY --from=ui /ui/dist/ src/main/resources/static/
 RUN mvn -B -ntp -Dmaven.test.skip=true package
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /app
 COPY --from=backend /app/target/cartmint-1.0.0.jar /app/cartmint.jar
 USER 10001:10001

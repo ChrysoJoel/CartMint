@@ -20,7 +20,13 @@ Compose uses the root .env. Set both environment labels explicitly and rebuild t
 
 Browser sampling is 5% in development and 1% otherwise. Server sampling covers GET /api/products and GET /api/health only. Both keep aggregate timing without child spans. Errors are independent of trace sampling. Only exceptions are forwarded, with their text replaced by [redacted]. Default PII collection, request payloads, breadcrumbs, replay and log export are off. No account identifiers are intentionally attached. Both projects have server-side IP scrubbing enabled.
 
-## Evidence
+## Regression checks
+
+Run `npm test` in frontend and `bash ci/backend.sh` at the repository root. Tests exercise the frontend hooks without a transport, Java callbacks and Spring configuration binding. Unexpected network and server errors create a fresh, sanitized exception without the Axios request object. Expected client errors and cancellations are ignored. The server explicitly disables host-name attachment, PII, breadcrumbs and log forwarding. Keep project IP scrubbing enabled and review approximate geography under the applicable privacy requirements.
+
+For offline analysis run `npm run build:diagnostics` in frontend with the same build inputs as the release. Hidden source maps go to the ignored private-maps directory. Compare the generated JavaScript checksum to the actual release before using any map. Never serve, commit or attach maps to public CI artifacts. No upload step is configured. A production symbolication workflow would need separate authorization.
+
+## Original development verification
 
 | Check | Result |
 |---|---|

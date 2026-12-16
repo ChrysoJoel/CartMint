@@ -1,3 +1,4 @@
+import { reportUnexpected } from "./monitoring";
 import axios from "axios";
 export const api = axios.create({ baseURL: "/api", timeout: 20000 });
 let csrf;
@@ -18,6 +19,7 @@ export const money = (value) =>
     minimumFractionDigits: 0,
   }).format(value);
 export function message(error) {
+  reportUnexpected(error);
   return (
     error.response?.data?.detail ||
     {

@@ -5,12 +5,15 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import io.sentry.spring.boot.jakarta.SentryProperties;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -50,6 +53,21 @@ class StoreIntegrationTest {
   @Autowired MockMvc http;
   String buyer;
   Product product;
+
+  @Test
+  void sentryPrivacyPropertiesBindToTheInstalledSdk(@Autowired Environment environment) {
+    var options = Binder.get(environment).bind("sentry", SentryProperties.class).get();
+    assertThat(options.isAttachServerName()).isFalse();
+    assertThat(options.isSendDefaultPii()).isFalse();
+    assertThat(options.getMaxBreadcrumbs()).isZero();
+    assertThat(options.getLogs().isEnabled()).isFalse();
+  }
+
+  @Test
+  void readinessIsPublicAndChecksTheMigratedCatalog() throws Exception {
+    http.perform(get("/api/health")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
+  }
 
   @BeforeEach
   void arrange() {

@@ -43,7 +43,7 @@ Copy `.env.example` to `.env`. Set `ADMIN_EMAIL` to an unused email address and 
 
 Use JDK 21, Maven 3.9, Node 22, and MySQL 8.4. Open `pom.xml` in IntelliJ. For a local MySQL instance, create database `cartmint` and supply `DB_URL`, `DB_USER`, and `DB_PASSWORD`. Start the API using `mvn spring-boot:run`. In another terminal run `cd frontend && npm ci && npm run dev`; the Vite server proxies `/api` to port 8080. Use the Vite URL during development. Docker builds the combined site automatically.
 
-Run `mvn verify` with Docker running. Testcontainers starts a dedicated MySQL 8.4 instance. To test against a disposable MySQL database instead, provide `TEST_DB_URL`, `TEST_DB_USER`, and `TEST_DB_PASSWORD`. Tests create data in that database. For manual API testing, import the Postman collection and run its requests in numbered order with cookies enabled.
+Prefer `bash ci/backend.sh` for a disposable test database, including on Docker 29. With a compatible Testcontainers runtime, run `mvn verify` with Docker running. Testcontainers starts a dedicated MySQL 8.4 instance. To test against a disposable MySQL database instead, provide `TEST_DB_URL`, `TEST_DB_USER`, and `TEST_DB_PASSWORD`. Tests create data in that database. For manual API testing, import the Postman collection and run its requests in numbered order with cookies enabled.
 
 ## Continuous integration
 
@@ -51,12 +51,14 @@ Run `mvn verify` with Docker running. Testcontainers starts a dedicated MySQL 8.
 
 | Check | Work performed | Evidence |
 |---|---|---|
-| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest and StoreIntegrationTest. | surefire XML |
-| Frontend | Node 22, npm cache keyed by the frontend lockfile, npm ci, optional lint and test scripts, Vite production build | Step logs |
-| Docker and Playwright | Validate base and CI Compose files, build the multi-stage image, check health and catalog, run Chromium desktop and mobile tests using the separately locked e2e dependencies | playwright HTML report with screenshots and traces on failures |
+| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest, StoreIntegrationTest and MonitoringTest. | surefire XML |
+| Frontend | Node 22, npm cache keyed by the frontend lockfile, npm ci, required ESLint, Vitest and React Testing Library checks, Vite production build | Step logs |
+| Docker and Playwright | Validate base and CI Compose files, build the multi-stage image, check health and catalog, run Chromium desktop and mobile tests using the separately locked e2e dependencies | playwright HTML report with failure screenshots and guest-only traces |
 | verify | Requires all three results to be successful, including after failures or skips | Aggregate merge check |
 
-The frontend currently has no lint or unit-test script. CI runs them automatically once defined. Keep scripts noninteractive. Browser tests use a new context per test, allow only same-origin GET requests and stop before checkout. The Playwright container version comes from the exact @playwright/test development dependency. Keep its package and lockfile in sync.
+Guest tests allow same-origin GET requests only. Account tests run through the isolated stack with a generated one-run administrator credential, disposable accounts and a short list of local write endpoints. They exercise registration, login, simulated payments, history, customer denials and an administrator edit. Authentication traces are disabled to avoid retaining login data. Never run these tests against shared systems.
+
+The image digests cover both Linux AMD64 and ARM64. During dependency maintenance, inspect multi-platform manifests and refresh Dockerfile pins, both MySQL references (Compose and ci/backend.sh) and the Playwright image digest in ci/stack.sh together with the matching npm version. Check both architecture entries and rerun all jobs after each update.
 
 ### Isolation and configuration
 
@@ -69,14 +71,14 @@ No repository secrets, deployment credentials, production URLs or user-provided 
 
 ### Run equivalent checks locally
 
-From the repository root, use Bash, JDK 21, Maven 3.9, Node 22, OpenSSL and a local Docker engine with modern Compose supporting !reset and --wait. Docker Desktop must be able to mount the e2e folder. The first build downloads public packages and container images.
+From the repository root, use Bash, JDK 21, Maven 3.9, Node 22.14 or a newer Node 22 release, OpenSSL and a local Docker engine with modern Compose supporting !reset and --wait. Docker Desktop must be able to mount the e2e folder. The first build downloads public packages and container images.
 
 ```bash
 (
   set -eu
   export SENTRY_DSN='' VITE_SENTRY_DSN='' SENTRY_ENABLED=false VITE_SENTRY_ENVIRONMENT=test
   bash ci/backend.sh
-  (cd frontend && npm ci && npm run lint --if-present && npm run test --if-present && npm run build)
+  (cd frontend && npm ci && npm run lint && npm test && npm run build)
   npm --prefix e2e ci
   export CI_STACK="cartmint-ci-$(date +%s)-$$"
   echo "$CI_STACK"
@@ -103,6 +105,8 @@ After review, add this working copy's changes to the repository, including .gith
 After a successful run, open [Settings → Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule). Edit the protection rule for main, enable required status checks, select the GitHub Actions check named verify from CartMint CI, and save. A branch ruleset targeting main can enforce the same check. Preserve any existing required checks. Confirm a test PR waits for all three jobs. If using a merge queue, add the merge_group trigger before enforcing the check.
 
 ## Deployment
+
+Follow the [production checklist and rollback runbook](OPERATIONS.md) before any merge or release. CI is isolated and has no deployment job. Render can deploy independently.
 
 Build the root Dockerfile on a host that runs containers and connect a persistent MySQL 8.4 database. Supply a JDBC `DB_URL` for the provider endpoint, `DB_USER`, `DB_PASSWORD`, and its required TLS settings. For HTTPS set `COOKIE_SECURE=true`. The app uses `PORT` if supplied, otherwise 8080. Check `GET /api/health` after startup and open the public root URL to start the demo. The local Compose configuration binds only to loopback on your Mac.
 
