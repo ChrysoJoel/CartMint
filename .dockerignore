@@ -4,3 +4,10 @@ target
 .git
 .env
 *.zip
+
+**/.env*
+**/.sentryclirc
+**/sentry.properties
+e2e/
+ci/
+.github/

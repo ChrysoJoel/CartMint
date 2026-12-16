@@ -3,6 +3,8 @@ WORKDIR /ui
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
+ARG VITE_SENTRY_DSN
+ARG VITE_SENTRY_ENVIRONMENT=production
 RUN npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS backend

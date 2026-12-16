@@ -45,7 +45,62 @@ Use JDK 21, Maven 3.9, Node 22, and MySQL 8.4. Open `pom.xml` in IntelliJ. For a
 
 Run `mvn verify` with Docker running. Testcontainers starts a dedicated MySQL 8.4 instance. To test against a disposable MySQL database instead, provide `TEST_DB_URL`, `TEST_DB_USER`, and `TEST_DB_PASSWORD`. Tests create data in that database. For manual API testing, import the Postman collection and run its requests in numbered order with cookies enabled.
 
-The GitHub Actions workflow builds the frontend, runs the Java and MySQL tests, and builds the Docker image on pushes and pull requests.
+## Continuous integration
+
+[CartMint CI](.github/workflows/ci.yml) runs on pull requests into main, pushes to main and manual dispatch. A newer run of the same event on the same ref cancels an older one. Three jobs run in parallel on disposable Ubuntu runners.
+
+| Check | Work performed | Evidence |
+|---|---|---|
+| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest and StoreIntegrationTest. | surefire XML |
+| Frontend | Node 22, npm cache keyed by the frontend lockfile, npm ci, optional lint and test scripts, Vite production build | Step logs |
+| Docker and Playwright | Validate base and CI Compose files, build the multi-stage image, check health and catalog, run Chromium desktop and mobile tests using the separately locked e2e dependencies | playwright HTML report with screenshots and traces on failures |
+| verify | Requires all three results to be successful, including after failures or skips | Aggregate merge check |
+
+The frontend currently has no lint or unit-test script. CI runs them automatically once defined. Keep scripts noninteractive. Browser tests use a new context per test, allow only same-origin GET requests and stop before checkout. The Playwright container version comes from the exact @playwright/test development dependency. Keep its package and lockfile in sync.
+
+### Isolation and configuration
+
+No repository secrets, deployment credentials, production URLs or user-provided database variables are needed. Actions have read-only contents permission, checkout does not persist credentials, and the final job has no permissions. Forks use pull_request. Keep fork write-token and secret sharing disabled and use GitHub-hosted runners. Review workflow changes before approving outside contributions.
+
+- CI_STACK identifies the disposable Compose project. CI derives it from run ID and attempt. Use a fresh value matching cartmint-ci-<number>-<number> locally.
+- The backend script replaces TEST_DB_URL, TEST_DB_USER and TEST_DB_PASSWORD with a temporary loopback-only database and random credentials. It ignores ordinary database overrides. The Docker job generates DB_PASSWORD and MYSQL_ROOT_PASSWORD, bypasses the local .env file and uses a separate in-memory MySQL data directory.
+- The CI override removes published ports. Health checks and Playwright share the app's network namespace on an internal Docker network. The only browser target is http://127.0.0.1:8080 inside that namespace.
+- SENTRY_DSN and VITE_SENTRY_DSN are empty. SENTRY_ENABLED is false and Compose sets SENTRY_TRACES_SAMPLE_RATE to zero. VITE_SENTRY_ENVIRONMENT is test. No auth token is needed. Local Sentry development settings are unchanged.
+
+### Run equivalent checks locally
+
+From the repository root, use Bash, JDK 21, Maven 3.9, Node 22, OpenSSL and a local Docker engine with modern Compose supporting !reset and --wait. Docker Desktop must be able to mount the e2e folder. The first build downloads public packages and container images.
+
+```bash
+(
+  set -eu
+  export SENTRY_DSN='' VITE_SENTRY_DSN='' SENTRY_ENABLED=false VITE_SENTRY_ENVIRONMENT=test
+  bash ci/backend.sh
+  (cd frontend && npm ci && npm run lint --if-present && npm run test --if-present && npm run build)
+  npm --prefix e2e ci
+  export CI_STACK="cartmint-ci-$(date +%s)-$$"
+  echo "$CI_STACK"
+  bash ci/stack.sh validate
+  trap 'bash ci/stack.sh down' EXIT
+  bash ci/stack.sh up
+  bash ci/stack.sh health
+  bash ci/stack.sh test
+)
+```
+
+### Diagnose failures
+
+1. In Actions, open the earliest failing job. The verify job summarizes results. Download the surefire or playwright artifact within seven days. Treat traces as sensitive because they may include disposable session cookies, browser state and page contents. Keep diagnostic files out of Git.
+2. For Java failures, inspect the failing test case in the XML. Check Java 21, Docker connectivity and MySQL readiness. The CI script uses the suite's explicit database override to avoid Testcontainers client incompatibilities. Never set a production test URL.
+3. For npm ci errors, use Node 22 and update the matching lockfile alongside any intentional dependency change. For Compose failures check the installed Compose version, disk space and image pulls. Use the exact CI_STACK from the failed local run for cleanup with bash ci/stack.sh down. Avoid printing resolved environment variables.
+4. For browser failures, open e2e/playwright-report/index.html, or from e2e run npx playwright show-trace followed by the downloaded trace.zip path. Check health and seed data before changing selectors. Update the assertions if the six-product seed intentionally changes.
+5. Run actionlint .github/workflows/ci.yml and bash -n on each shell script after edits. Recheck pinned action revisions when upgrading.
+
+### Activate on GitHub
+
+After review, add this working copy's changes to the repository, including .github, ci, e2e and the npm lockfile. Exclude .env files, generated reports and dependencies. Allow GitHub Actions and the pinned official actions. Check runner and artifact allowances before enabling CI. Run a pull request targeting main. Once the workflow is on the default branch, use [Actions → CartMint CI → Run workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) for a manual check.
+
+After a successful run, open [Settings → Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule). Edit the protection rule for main, enable required status checks, select the GitHub Actions check named verify from CartMint CI, and save. A branch ruleset targeting main can enforce the same check. Preserve any existing required checks. Confirm a test PR waits for all three jobs. If using a merge queue, add the merge_group trigger before enforcing the check.
 
 ## Deployment
 
@@ -53,3 +108,5 @@ Build the root Dockerfile on a host that runs containers and connect a persisten
 
 This is a single-instance portfolio demo with simulated payments. Sessions are kept in application memory, so restarting the app signs users out. Orders and stock persist in MySQL. Guest records persist and demo purchases consume real demo stock; replenish inventory through the admin screen. The shop uses six bundled product illustrations and does not collect payment credentials.
 
+
+See [Sentry configuration and verification](SENTRY.md) for monitoring settings.

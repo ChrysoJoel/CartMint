@@ -6,3 +6,11 @@ frontend/dist/
 *.iml
 .DS_Store
 src/main/resources/static/
+.env.*
+!.env.example
+.sentryclirc
+sentry.properties
+*.pem
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
