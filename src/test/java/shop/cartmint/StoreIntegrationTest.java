@@ -438,6 +438,7 @@ class StoreIntegrationTest {
             "stock",
             "catalog?sort=stock&minStock=1",
             "reports?from=2020-01-01&to=2020-01-02",
+            "models",
             "media",
             "activity")) {
       http.perform(get("/api/admin/" + route).with(user(buyer))).andExpect(status().isForbidden());

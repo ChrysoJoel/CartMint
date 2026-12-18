@@ -1,4 +1,4 @@
-import {StudioEditor} from "./Studio"
+import { StudioEditor } from "./Studio";
 import { reportUnexpected } from "./monitoring";
 import React, { useState, useEffect, useCallback } from "react";
 import { api, imageUrl, message } from "./store";
@@ -815,17 +815,34 @@ function Editor({ refresh, section, initial = "" }) {
                   onChange={(gallery, imageKey) =>
                     patch({
                       gallery,
+                      studio: draft.studio && {
+                        ...draft.studio,
+                        poster: gallery.includes(draft.studio.poster)
+                          ? draft.studio.poster
+                          : null,
+                      },
                       imageKey,
-                      variants: draft.variants.map((v) =>
-                        gallery.includes(v.imageKey) ? v : { ...v, imageKey },
-                      ),
+                      variants: draft.variants.map((v) => ({
+                        ...v,
+                        imageKey: gallery.includes(v.imageKey)
+                          ? v.imageKey
+                          : imageKey,
+                        studio: v.studio && {
+                          ...v.studio,
+                          poster: gallery.includes(v.studio.poster)
+                            ? v.studio.poster
+                            : null,
+                        },
+                      })),
                     })
                   }
                 />
               }
             />
           )}
-          {!isCat && <StudioEditor key={draft.id||"new"} {...{draft,patch}}/>}
+          {!isCat && (
+            <StudioEditor key={draft.id || "new"} {...{ draft, patch }} />
+          )}
           {error && (
             <div className="error" role="alert">
               {error}
