@@ -24,6 +24,23 @@ public class Product {
   public java.util.Map<String, String> specs;
 
   public BigDecimal price;
+  public String sku, barcode, details, brandId, dimensions, combination;
+  public BigDecimal originalPrice, weightGrams;
+  @com.fasterxml.jackson.annotation.JsonIgnore public BigDecimal cost;
+  public Long parentId;
+  public Integer threshold;
+  public String publication = "PUBLISHED";
+  public boolean visible = true, enabled = true, featured, grouped;
+
+  public boolean sellable() {
+    return !grouped && visible && enabled && "PUBLISHED".equals(publication);
+  }
+
+  @PrePersist
+  void identify() {
+    if (sku == null) sku = "CM-" + java.util.UUID.randomUUID();
+  }
+
   public int stock;
   @Version public long version;
 }

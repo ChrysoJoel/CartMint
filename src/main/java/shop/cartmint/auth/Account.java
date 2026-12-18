@@ -9,6 +9,13 @@ public class Account {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
+  private java.time.Instant registeredAt;
+
+  @PrePersist
+  void stamp() {
+    registeredAt = java.time.Instant.now();
+  }
+
   private String email;
 
   @Column(name = "password_hash")

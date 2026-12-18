@@ -30,9 +30,17 @@ public class OrderService {
   }
 
   public record Line(
-      long productId, String name, BigDecimal price, int quantity, String imageKey) {}
+      long productId,
+      String name,
+      BigDecimal price,
+      int quantity,
+      String imageKey,
+      String choice,
+      String sku,
+      String category) {}
 
-  public record Summary(long id, String status, BigDecimal total, Instant createdAt) {}
+  public record Summary(
+      long id, String status, BigDecimal total, Instant createdAt, String fulfillment) {}
 
   public record Receipt(Summary order, List<Line> items) {}
 
@@ -43,7 +51,11 @@ public class OrderService {
 
   private final Categories categories;
 
-  public OrderService(JdbcClient db, Products products, Categories categories) {
+  private final shop.cartmint.Activity activity;
+
+  public OrderService(
+      shop.cartmint.Activity activity, JdbcClient db, Products products, Categories categories) {
+    this.activity = activity;
     this.categories = categories;
     this.db = db;
     this.products = products;
@@ -79,12 +91,25 @@ public class OrderService {
     }
     var lines = new ArrayList<Line>();
     var visible = categories.visibleIds();
+    var lookup = new HashMap<Long, Product>();
+    products.findAllById(items.keySet()).forEach(p -> lookup.put(p.id, p));
     for (var item : items.entrySet()) {
-      Product p = products.findById(item.getKey()).orElseThrow(() -> missing("Product"));
+      Product p = lookup.get(item.getKey());
+      if (p == null) throw missing("Product");
+      if (!p.sellable()) throw conflict("Product unavailable");
       if (p.categoryId != null && !visible.contains(p.categoryId))
         throw conflict("Product unavailable");
       if (p.stock < item.getValue()) throw conflict(p.name + " has insufficient stock");
-      lines.add(new Line(p.id, p.name, p.price, item.getValue(), p.imageKey));
+      lines.add(
+          new Line(
+              p.id,
+              p.name,
+              p.price,
+              item.getValue(),
+              p.imageKey,
+              p.combination,
+              p.sku,
+              p.category));
     }
     BigDecimal total = total(lines);
     var keys = new GeneratedKeyHolder();
@@ -95,9 +120,21 @@ public class OrderService {
         .update(keys, "id");
     long id = Objects.requireNonNull(keys.getKey()).longValue();
     for (Line l : lines)
-      db.sql("INSERT INTO order_items(order_id,product_id,name,price,quantity) VALUES(?,?,?,?,?)")
-          .params(id, l.productId(), l.name(), l.price(), l.quantity())
+      db.sql(
+              "INSERT INTO"
+                  + " order_items(order_id,product_id,name,price,quantity,choice,sku,category_snapshot)"
+                  + " VALUES(?,?,?,?,?,?,?,?)")
+          .params(
+              id,
+              l.productId(),
+              l.name(),
+              l.price(),
+              l.quantity(),
+              l.choice(),
+              l.sku(),
+              l.category())
           .update();
+    activity.log("Created", "Order " + id, null, "PENDING", null);
     return receipt(email, id);
   }
 
@@ -121,22 +158,34 @@ public class OrderService {
             .optional()
             .orElseThrow(() -> missing("Order"));
     if (status.equals("PAID")) return receipt(email, id);
+    if (!db.sql("SELECT fulfillment FROM shop_orders WHERE id=?")
+        .param(id)
+        .query(String.class)
+        .single()
+        .equals("PENDING")) throw conflict("Order closed");
     String next = "PAYMENT_FAILED";
     if (outcome == Outcome.SUCCESS) {
+      var visible = categories.visibleIds();
       for (Line l : lines(id)) {
         Product p = products.lock(l.productId()).orElseThrow(() -> missing("Product"));
+        if (!p.sellable() || p.categoryId != null && !visible.contains(p.categoryId))
+          throw conflict("Product unavailable");
         if (p.stock < l.quantity()) throw conflict(p.name + " is out of stock");
+        activity.stock(p.id, p.stock, p.stock - l.quantity(), "Order " + id);
         p.stock -= l.quantity();
       }
       next = "PAID";
     }
-    db.sql("UPDATE shop_orders SET status=? WHERE id=?").params(next, id).update();
+    db.sql("UPDATE shop_orders SET status=?,fulfillment=? WHERE id=?")
+        .params(next, next.equals("PAID") ? "CONFIRMED" : "PENDING", id)
+        .update();
+    activity.log("Simulated payment", "Order " + id, status, next, null);
     return receipt(email, id);
   }
 
   private static final String OWNED =
-      "SELECT o.id,o.status,o.total,o.created_at FROM shop_orders o JOIN accounts a ON"
-          + " a.id=o.account_id WHERE a.email=?";
+      "SELECT o.id,o.status,o.total,o.created_at,o.fulfillment FROM shop_orders o JOIN accounts a"
+          + " ON a.id=o.account_id WHERE a.email=?";
 
   @Transactional(readOnly = true)
   public List<Summary> history(String email) {
@@ -159,13 +208,16 @@ public class OrderService {
         rs.getLong("id"),
         rs.getString("status"),
         rs.getBigDecimal("total"),
-        rs.getTimestamp("created_at").toInstant());
+        rs.getTimestamp("created_at").toInstant(),
+        rs.getString("fulfillment"));
   }
 
   private List<Line> lines(long id) {
     return db.sql(
-            "SELECT i.product_id,i.name,i.price,i.quantity,p.image_key FROM order_items i JOIN"
-                + " products p ON p.id=i.product_id WHERE i.order_id=? ORDER BY product_id")
+            "SELECT"
+                + " i.product_id,i.name,i.price,i.quantity,p.image_key,i.choice,i.sku,i.category_snapshot"
+                + " FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=?"
+                + " ORDER BY product_id")
         .param(id)
         .query(
             (rs, n) ->
@@ -174,7 +226,10 @@ public class OrderService {
                     rs.getString(2),
                     rs.getBigDecimal(3),
                     rs.getInt(4),
-                    rs.getString(5)))
+                    rs.getString(5),
+                    rs.getString(6),
+                    rs.getString(7),
+                    rs.getString(8)))
         .list();
   }
 
