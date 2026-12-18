@@ -25,3 +25,10 @@ The existing schema, driver and Flyway scripts only target MySQL. There is no Po
 history in this checkout. Verify any deployed schema separately before rollout.
 Six bundled images, free-text categories and a non-root container with no media volume constrain expansion.
 Keep legacy keys and labels for compatibility. Avoid changing the checkout and monitoring contracts.
+
+## Milestone status
+
+Phases 0, 1 and 1.1 implemented locally. MySQL and PostgreSQL tests, browser checkout,
+category and product creation, gallery edits, filters and restart checks passed.
+Live Cloudinary calls and production schema matching remain release checks.
+No production rollout was attempted. Phase 2 awaits approval.

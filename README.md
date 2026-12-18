@@ -1,6 +1,6 @@
 # CartMint
 
-A Java 21 shopping application for desk goods, stationery, and daily carry. React runs under the same origin as the Spring Boot API. MySQL stores users, catalog stock, order snapshots, and payment status.
+CartMint is a general-purpose Java 21 store with nested categories, configurable product attributes and image galleries. React runs under the same origin as the Spring Boot API. MySQL or PostgreSQL stores users, catalog stock, order snapshots, and payment status.
 
 ## Run on your Mac
 
@@ -18,6 +18,34 @@ Select **Try demo** for a private customer session. Add a product, open **Bag**,
 ## Optional admin access
 
 Copy `.env.example` to `.env`. Set `ADMIN_EMAIL` to an unused email address and `ADMIN_PASSWORD` to at least 12 characters (up to 72 UTF-8 bytes). Run `docker compose up -d`, sign in with those credentials, and open **Inventory**. Add a product or change an existing price or stock count. An edit based on an outdated product version returns a conflict. Select the refreshed product before retrying. The initial admin is provisioned once. Changing the bootstrap password does not reset an existing account.
+
+## Catalog management
+
+1. Open **Inventory → Categories**. Choose a parent or Top level, then set the name, order, visibility and optional artwork. Feature a category to promote it on the home page. Archiving or disabling a category hides its entire branch. Move its products and children before deleting it.
+2. Add up to 24 attributes per category. Choose text, number, date, boolean or select. Enter comma-separated choices for select fields. Units are labels. Required and filterable are independent. Definitions apply directly to products assigned to this category. Define shared fields on each relevant child. Changes that invalidate assigned products are rejected.
+3. In **Products**, pick a category, enter values and upload one to twenty images. Use the arrows to reorder. Primary selection is independent of order. Replacing a primary keeps that slot primary. Removing it promotes the first remaining image. Select inventory checkboxes to move up to 200 products together. Moves preserve existing values and fail atomically on incompatible attributes or stale versions.
+4. Search by category or product, browse the category cards and use the filters. Counts include descendants. Open any product for the complete gallery. Orders show the current primary photo alongside the original purchased name and price.
+
+### Media configuration
+
+Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET together in the server environment for persistent hosted storage. Never expose them to Vite. The signed upload and destroy calls use the cartmint folder with random IDs. Delivery is public. Partial settings prevent startup. A failed cloud write reports an error and never silently switches storage providers.
+
+With all three unset, the JVM writes to MEDIA_DIR (default media). Compose mounts cartmint-media at /app/media for UID 10001. Preserve the volume across rebuilds. A container's temporary filesystem alone cannot guarantee persistence. Keep the original storage mounted when changing providers. Switching providers does not migrate earlier objects.
+
+Upload JPG, PNG or WebP up to 8 MiB, 16 megapixels and 10,000 pixels per side. The server decodes and re-encodes a still JPEG up to 1,800 pixels on the long side, removing metadata and flattening transparency onto white. Uploads are staged before saving. Hourly cleanup reclaims up to 100 unreferenced files at least 24 hours old per pass, retrying failed deletions. This interval runs from upload time. Save drafts promptly.
+
+### Database and verification
+
+Use DB_URL, DB_USER and DB_PASSWORD. A PostgreSQL JDBC URL starts with jdbc:postgresql:// and a MySQL URL starts with jdbc:mysql://. See [migration and recovery](OPERATIONS.md) and [roadmap](CARTMINT_V2_ROADMAP.md). Only use disposable databases for tests. Both vendors support TEST_DB_URL, TEST_DB_USER and TEST_DB_PASSWORD.
+
+For the separate catalog browser test, start an isolated local app at 127.0.0.1 port 8080 with a fresh database, local media, ADMIN_EMAIL set to ci-admin@example.invalid and a randomly generated ADMIN_PASSWORD. Export that password as CI_ADMIN_PASSWORD only in the test shell. Run the original tests before the catalog test because the latter adds records. In e2e after npm ci and installing Playwright Chromium, run the following commands with a unique CATALOG_RUN. Restart only the isolated app between invocations, retaining its database and media. The second pass creates another simulated order.
+
+```bash
+export CATALOG_RUN="$(date +%s)"
+npx playwright test -c milestone.config.js --output=test-results/catalog
+# Restart the isolated app, then run
+VERIFY_RESTART=1 npx playwright test -c milestone.config.js --output=test-results/restart
+```
 
 ## How checkout works
 
@@ -51,7 +79,7 @@ Prefer `bash ci/backend.sh` for a disposable test database, including on Docker 
 
 | Check | Work performed | Evidence |
 |---|---|---|
-| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest, StoreIntegrationTest and MonitoringTest. | surefire XML |
+| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest, StoreIntegrationTest, MediaTest and MonitoringTest. | surefire XML |
 | Frontend | Node 22, npm cache keyed by the frontend lockfile, npm ci, required ESLint, Vitest and React Testing Library checks, Vite production build | Step logs |
 | Docker and Playwright | Validate base and CI Compose files, build the multi-stage image, check health and catalog, run Chromium desktop and mobile tests using the separately locked e2e dependencies | playwright HTML report with failure screenshots and guest-only traces |
 | verify | Requires all three results to be successful, including after failures or skips | Aggregate merge check |
@@ -108,9 +136,9 @@ After a successful run, open [Settings → Branches](https://docs.github.com/en/
 
 Follow the [production checklist and rollback runbook](OPERATIONS.md) before any merge or release. CI is isolated and has no deployment job. Render can deploy independently.
 
-Build the root Dockerfile on a host that runs containers and connect a persistent MySQL 8.4 database. Supply a JDBC `DB_URL` for the provider endpoint, `DB_USER`, `DB_PASSWORD`, and its required TLS settings. For HTTPS set `COOKIE_SECURE=true`. The app uses `PORT` if supplied, otherwise 8080. Check `GET /api/health` after startup and open the public root URL to start the demo. The local Compose configuration binds only to loopback on your Mac.
+Build the root Dockerfile and connect a persistent PostgreSQL database or an existing verified MySQL database. Supply a JDBC `DB_URL` for the provider endpoint, `DB_USER`, `DB_PASSWORD`, and its required TLS settings. For HTTPS set `COOKIE_SECURE=true`. The app uses `PORT` if supplied, otherwise 8080. Check `GET /api/health` after startup and open the public root URL to start the demo. The local Compose configuration binds only to loopback on your Mac.
 
-This is a single-instance portfolio demo with simulated payments. Sessions are kept in application memory, so restarting the app signs users out. Orders and stock persist in MySQL. Guest records persist and demo purchases consume real demo stock; replenish inventory through the admin screen. The shop uses six bundled product illustrations and does not collect payment credentials.
+This is a single-instance portfolio demo with simulated payments. Sessions are kept in application memory, so restarting the app signs users out. Orders and stock persist in the configured database. Guest records persist and demo purchases consume real demo stock; replenish inventory through the admin screen. The shop retains the original illustrations and accepts administrator uploads. Payments are simulated.
 
 
 See [Sentry configuration and verification](SENTRY.md) for monitoring settings.
