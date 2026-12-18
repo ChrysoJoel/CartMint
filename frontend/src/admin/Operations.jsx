@@ -1,3 +1,4 @@
+import {StudioEditor} from "../Studio"
 import React, { useState } from "react";
 import { api, money, imageUrl } from "../store";
 import {
@@ -439,6 +440,7 @@ export function Assets({ revision, run, initial = "" }) {
   );
   return (
     <section>
+      <StudioEditor/>
       <div className="bar">
         <input
           placeholder="Search file or product"

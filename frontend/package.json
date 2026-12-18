@@ -11,14 +11,19 @@
     "build:diagnostics": "vite build --sourcemap hidden --outDir private-maps"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@react-three/drei": "^9.122.0",
+    "@react-three/fiber": "^8.18.0",
     "@sentry/react": "11.27.0",
     "axios": "^1.22.0",
     "bootstrap": "5.3.3",
+    "gsap": "^3.15.1",
     "lucide-react": "^0.468.0",
     "papaparse": "^5.5.3",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "react-router-dom": "7.18.8"
+    "react-router-dom": "7.18.8",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,3 +1,4 @@
+import {StudioEditor} from "./Studio"
 import { reportUnexpected } from "./monitoring";
 import React, { useState, useEffect, useCallback } from "react";
 import { api, imageUrl, message } from "./store";
@@ -824,6 +825,7 @@ function Editor({ refresh, section, initial = "" }) {
               }
             />
           )}
+          {!isCat && <StudioEditor key={draft.id||"new"} {...{draft,patch}}/>}
           {error && (
             <div className="error" role="alert">
               {error}
