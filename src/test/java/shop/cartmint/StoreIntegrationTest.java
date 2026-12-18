@@ -411,4 +411,115 @@ class StoreIntegrationTest {
     assertThat(db.queryForObject("SELECT COUNT(*) FROM media WHERE id=?", Integer.class, unused))
         .isZero();
   }
+
+  @Autowired shop.cartmint.orders.Fulfillment fulfillment;
+  @Autowired shop.cartmint.admin.Reports reports;
+  @Autowired shop.cartmint.catalog.StockService stockService;
+
+  @Test
+  void v5SchemaAndAdminPrivacy(@Autowired org.springframework.jdbc.core.JdbcTemplate db)
+      throws Exception {
+    assertThat(
+            db.queryForObject(
+                "select count(*) from flyway_schema_history where version='5' and success=true",
+                Integer.class))
+        .isOne();
+    assertThat(db.queryForObject("select count(*) from products where sku is null", Integer.class))
+        .isZero();
+    product.cost = new BigDecimal("3.50");
+    products.saveAndFlush(product);
+    http.perform(get("/api/products")).andExpect(jsonPath("$[*].cost").doesNotExist());
+    for (String route :
+        List.of(
+            "customers",
+            "orders",
+            "brands",
+            "catalog",
+            "reports?from=2020-01-01&to=2020-01-02",
+            "media",
+            "activity")) {
+      http.perform(get("/api/admin/" + route).with(user(buyer))).andExpect(status().isForbidden());
+      http.perform(get("/api/admin/" + route).with(user(buyer).roles("ADMIN")))
+          .andExpect(status().isOk())
+          .andExpect(
+              content()
+                  .string(
+                      org.hamcrest.Matchers.not(
+                          org.hamcrest.Matchers.containsString("password_hash"))));
+    }
+    http.perform(post("/api/admin/batch").with(user(buyer).roles("ADMIN")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void variantPurchaseSnapshotAndRace() throws Exception {
+    var v = product(1);
+    v.parentId = product.id;
+    v.combination = "Size: XL";
+    v.price = new BigDecimal("21.42");
+    products.saveAndFlush(v);
+    product.grouped = true;
+    product.stock = 0;
+    products.saveAndFlush(product);
+    assertThatThrownBy(() -> orders.checkout(buyer, cart(product, 1)))
+        .isInstanceOf(ResponseStatusException.class);
+    String b = account();
+    var first = orders.checkout(buyer, cart(v, 1));
+    var second = orders.checkout(b, cart(v, 1));
+    assertThat(first.order().total()).isEqualByComparingTo("21.42");
+    assertThat(first.items().getFirst().choice()).isEqualTo("Size: XL");
+    assertThat(
+            race(() -> attempt(buyer, first.order().id()), () -> attempt(b, second.order().id())))
+        .containsExactlyInAnyOrder("PAID", "409");
+    assertThat(stock(v)).isZero();
+  }
+
+  @Test
+  void paymentAndFulfillmentAreIndependent() {
+    var day = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+    var from = day.minusDays(1);
+    var to = day.plusDays(1);
+    var prior = new BigDecimal(reports.overview(from, to).get("revenue").toString());
+    long id = orders.checkout(buyer, cart(product, 2)).order().id();
+    assertThatThrownBy(() -> fulfillment.advance(id, "PENDING", "DELIVERED"))
+        .isInstanceOf(ResponseStatusException.class);
+    orders.pay(buyer, id, Outcome.FAIL);
+    assertThat(new BigDecimal(reports.overview(from, to).get("revenue").toString()))
+        .isEqualByComparingTo(prior);
+    orders.pay(buyer, id, Outcome.SUCCESS);
+    assertThat(new BigDecimal(reports.overview(from, to).get("revenue").toString()))
+        .isEqualByComparingTo(prior.add(new BigDecimal("39.90")));
+    fulfillment.advance(id, "CONFIRMED", "PROCESSING");
+    fulfillment.advance(id, "PROCESSING", "SHIPPED");
+    fulfillment.advance(id, "SHIPPED", "DELIVERED");
+    fulfillment.advance(id, "DELIVERED", "RETURNED");
+    assertThatThrownBy(() -> fulfillment.advance(id, "DELIVERED", "RETURNED"))
+        .isInstanceOf(ResponseStatusException.class);
+    assertThat(stock(product)).isEqualTo(4);
+    assertThat(orders.receipt(buyer, id).order().status()).isEqualTo("PAID");
+  }
+
+  @Test
+  void pendingCancellationBlocksPayment() {
+    long id = orders.checkout(buyer, cart(product, 2)).order().id();
+    fulfillment.advance(id, "PENDING", "CANCELLED");
+    assertThat(attempt(buyer, id)).isEqualTo("409");
+    assertThat(stock(product)).isEqualTo(4);
+  }
+
+  @Test
+  void staleConcurrentStockUpdatesFail() throws Exception {
+    Supplier<String> adjust =
+        () -> {
+          try {
+            stockService.apply(
+                new StockService.Batch(Map.of(product.id, product.version), "ADJUST", -1, "Count"));
+            return "ok";
+          } catch (ResponseStatusException e) {
+            return "stale";
+          }
+        };
+    assertThat(race(adjust, adjust)).containsExactlyInAnyOrder("ok", "stale");
+    assertThat(stock(product)).isEqualTo(3);
+  }
 }
