@@ -37,7 +37,7 @@ class AdminController {
             + " AND lower(email) LIKE ? "
             + (buyers
                 ? " AND EXISTS(SELECT 1 FROM shop_orders o WHERE o.account_id=a.id AND"
-                      + " status='PAID')"
+                    + " status='PAID')"
                 : "");
     String term = "%" + q.toLowerCase(Locale.ROOT) + "%";
     var users =
@@ -148,5 +148,40 @@ class AdminController {
         term,
         term,
         Math.max(0L, page * 50L));
+  }
+
+  @GetMapping("/stock")
+  Map<String, Object> stock(
+      @RequestParam(defaultValue = "") String q,
+      @RequestParam(defaultValue = "All") String filter,
+      @RequestParam(defaultValue = "Low first") String sort,
+      @RequestParam(defaultValue = "0") int page) {
+    String source =
+        """
+FROM (SELECT p.id,p.sku,p.version,p.stock,CONCAT(p.name,' ',COALESCE(p.combination,'')) AS name,
+COALESCE(p.threshold,s.threshold) AS threshold,
+CASE WHEN p.enabled=false THEN 'Disabled' WHEN p.stock=0 THEN 'OUT'
+WHEN p.stock<=COALESCE(p.threshold,s.threshold) THEN 'LOW' ELSE 'Available' END AS status
+FROM products p CROSS JOIN preferences s WHERE p.grouped=false) inventory
+WHERE (LOWER(name) LIKE ? OR LOWER(sku) LIKE ?) AND (?='All' OR status=?)
+""";
+    String order =
+        switch (sort) {
+          case "Name" -> "name";
+          case "High first" -> "stock DESC";
+          default -> "stock";
+        };
+    String term = "%" + q.toLowerCase(Locale.ROOT) + "%";
+    return Map.of(
+        "items",
+        db.queryForList(
+            "SELECT * " + source + " ORDER BY " + order + ",id LIMIT 20 OFFSET ?",
+            term,
+            term,
+            filter,
+            filter,
+            Math.max(0L, page * 20L)),
+        "total",
+        db.queryForObject("SELECT COUNT(*) " + source, Long.class, term, term, filter, filter));
   }
 }

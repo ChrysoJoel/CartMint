@@ -7,10 +7,32 @@ import {
   Badge,
   Table,
   Pager,
-  Export,
+  download,
   Field,
 } from "./shared";
 import { Printer } from "lucide-react";
+function AllPages({ path, filters, run, total }) {
+  return (
+    <button
+      disabled={!total}
+      onClick={() =>
+        run(async () => {
+          const rows = [];
+          for (let page = 0; rows.length < total; page++) {
+            const { data } = await api.get(
+              "/admin/" + path + "?" + params({ ...filters, page }),
+            );
+            if (!data.items.length) break;
+            rows.push(...data.items);
+          }
+          download(path, rows);
+        })
+      }
+    >
+      Export CSV
+    </button>
+  );
+}
 const transitions = {
   PENDING: ["CANCELLED"],
   CONFIRMED: ["PROCESSING", "CANCELLED"],
@@ -151,7 +173,14 @@ export function People({ customers, run, revision, initial = "" }) {
             </label>
             <Field title="From" type="date" k="from" {...model} />
             <Field title="To" type="date" k="to" {...model} />
-            {d && <Export name="orders-page" rows={d.items} />}
+            {d && (
+              <AllPages
+                path="orders"
+                filters={{ ...filters, customer: customer?.id }}
+                run={run}
+                total={d.total}
+              />
+            )}
           </>
         )}
       </div>
@@ -262,8 +291,7 @@ export function Logs({ stock = false, revision, initial = "" }) {
     </section>
   );
 }
-export function Stock({ revision, run, settings, initial = "" }) {
-  const [rows, loading] = useData("products", revision);
+export function Stock({ revision, run, initial = "" }) {
   const [q, search] = useState(initial),
     [filter, choose] = useState("All"),
     [sort, order] = useState("Low first"),
@@ -271,36 +299,11 @@ export function Stock({ revision, run, settings, initial = "" }) {
     [delta, amount] = useState(""),
     [reason, why] = useState("");
   const [page, set] = useState(0);
-  if (loading) return loading;
-  const data = rows
-    .filter((x) => !x.grouped)
-    .map((x) => ({
-      id: x.id,
-      sku: x.sku,
-      name: x.name + " " + (x.combination || ""),
-      stock: x.stock,
-      version: x.version,
-      threshold: x.threshold ?? settings.threshold,
-      status: !x.enabled
-        ? "Disabled"
-        : x.stock === 0
-          ? "OUT"
-          : x.stock <= (x.threshold ?? settings.threshold)
-            ? "LOW"
-            : "Available",
-    }))
-    .filter(
-      (x) =>
-        (filter === "All" || x.status === filter) &&
-        (x.name + x.sku).toLowerCase().includes(q.toLowerCase()),
-    )
-    .sort((a, b) =>
-      sort === "Name"
-        ? a.name.localeCompare(b.name)
-        : sort === "Low first"
-          ? a.stock - b.stock
-          : b.stock - a.stock,
-    );
+  const [result, loading] = useData(
+    "stock?" + params({ q, filter, sort, page }),
+    revision,
+  );
+  const data = result?.items || [];
   return (
     <>
       <section>
@@ -332,11 +335,16 @@ export function Stock({ revision, run, settings, initial = "" }) {
               ))}
             </select>
           ))}
-          <Export name="inventory" rows={data} />
+          <AllPages
+            path="stock"
+            filters={{ q, filter, sort }}
+            run={run}
+            total={result?.total}
+          />
         </div>
         <Table
           heads={["", "Item", "SKU", "On hand", "Threshold", "State"]}
-          rows={data.slice(page * 20, page * 20 + 20).map((x) => [
+          rows={data.map((x) => [
             <input
               key="pick"
               type="checkbox"
@@ -356,7 +364,7 @@ export function Stock({ revision, run, settings, initial = "" }) {
             <Badge key="s" value={x.status} />,
           ])}
         />
-        <Pager page={page} set={set} total={data.length} />
+        {loading || <Pager page={page} set={set} total={result.total} />}
         <form
           className="bar"
           onSubmit={(e) => {

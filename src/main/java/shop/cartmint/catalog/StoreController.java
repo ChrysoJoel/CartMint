@@ -126,9 +126,13 @@ class StoreController {
   @Transactional
   void positions(@RequestBody @Valid List<Position> items) {
     tree.lock();
+    var byId = new HashMap<Long, Category>();
+    tree.categories().findAll().forEach(c -> byId.put(c.id, c));
+    if (items.size() != byId.size()) throw CategoryController.conflict();
     int i = 0;
     for (var item : items) {
-      var c = tree.require(item.id);
+      var c = byId.remove(item.id);
+      if (c == null) throw CategoryController.conflict();
       if (!c.version.equals(item.version)) throw CategoryController.conflict();
       if (c.positionIndex != i)
         activity.log("Reordered", "Category " + item.id, c.positionIndex, i, null);

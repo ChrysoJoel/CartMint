@@ -177,3 +177,56 @@ test("operate a variant store from draft to delivery", async ({
   await seen("Receiving " + suffix);
   expect(errors).toEqual([]);
 });
+test("CSV validation, archive, restore, guarded deletion and media reuse", async ({
+  page,
+}) => {
+  const id = randomUUID().slice(0, 6),
+    title = "Import " + id;
+  const label = (name) => page.getByLabel(name, { exact: true }),
+    click = (name) => page.getByRole("button", { name, exact: true }).click();
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/#/account");
+  await label("Email").fill("ci-admin@example.invalid");
+  await label("Password").fill(process.env.CI_ADMIN_PASSWORD);
+  await click("Sign in");
+  await page.getByRole("link", { name: "Inventory" }).click();
+  await page.getByText("Import or export CSV").click();
+  const category = await page.evaluate(
+    async () => (await (await fetch("/api/products")).json())[0].categoryId,
+  );
+  const content =
+    "name,sku,description,categoryId,price,stock,imageKey\n" +
+    title +
+    ",SKU-" +
+    id +
+    ",sample," +
+    category +
+    ",120,2,cup\nbad,invalid,sample,1,-12,2,cup";
+  await page
+    .locator('input[accept=".csv"]')
+    .setInputFiles({
+      name: "sample.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(content),
+    });
+  await expect(page.getByText(/1 imported.*Row 3/)).toBeVisible();
+  const row = page.locator(".inventoryRow").filter({ hasText: title });
+  await expect(row).toContainText("DRAFT");
+  await row.click();
+  await page.getByText("Choose from media library").click();
+  const reuse = page.locator("form details button:enabled").first();
+  await reuse.click();
+  await expect(page.locator(".upload img")).toHaveCount(2);
+  await click("Save product");
+  await expect(page.getByText("Inventory saved.")).toBeVisible();
+  for (const action of ["ARCHIVED", "DRAFT", "ARCHIVED", "DELETE"]) {
+    await label("Select " + title).check();
+    await label("Bulk action").selectOption(action);
+    await click("Apply selected");
+    if (action === "DELETE") await expect(row).toHaveCount(0);
+    else await expect(row).toContainText(action);
+  }
+  const download = page.waitForEvent("download");
+  await click("Export products");
+  expect((await download).suggestedFilename()).toBe("products.csv");
+});
