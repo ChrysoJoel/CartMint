@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import {
   HashRouter,
   Link,
-  NavLink,
+
   Routes,
   Route,
   useNavigate,
@@ -17,7 +17,12 @@ import "./style.css";
 import { api, session, money, message, read, imageUrl } from "./store";
 import { Account, OrderDetail, OrderHistory } from "./screens";
 
-import { Admin } from "./admin/Admin";
+import {Nav,Love,Rail,Hero,Modal} from "./Boutique"
+import {Stage} from "./Studio"
+import "@fontsource-variable/dm-sans/index.css"
+import "./boutique.css"
+const Admin=React.lazy(()=>import("./admin/Admin").then(m=>({default:m.Admin})))
+function saved(key){try{return JSON.parse(localStorage.getItem(key))||[]}catch{return []}}
 function App() {
   const location = useLocation();
   const [settings, configure] = useState({});
@@ -29,6 +34,9 @@ function App() {
     [notice, setNotice] = useState(""),
     [loadingError, setLoadingError] = useState("");
   const [working, setWorking] = useState(false);
+  const [theme,setTheme]=useState(()=>localStorage.getItem("cm.theme")||"night"),[drawer,bag]=useState(false)
+  const toggle=()=>{const value=theme==="night"?"day":"night";localStorage.setItem("cm.theme",value);setTheme(value)}
+  useEffect(()=>bag(false),[location])
   const gate = useRef(false),
     navigate = useNavigate();
   const refresh = useCallback(async () => {
@@ -130,46 +138,8 @@ function App() {
   const available = products.filter((p) => cart[p.id]);
   const count = available.map((p) => cart[p.id]).reduce((a, b) => a + b, 0);
   return (
-    <>
-      <header>
-        <div className="wrap navrow">
-          <Link className="brand" to="/">
-            {settings.logo ? (
-              <img width="32" alt="" src={imageUrl(settings.logo)} />
-            ) : (
-              <span className="sprout" aria-hidden="true" />
-            )}
-            {settings.name || "CartMint"}
-          </Link>
-          <nav aria-label="Main navigation">
-            <NavLink end to="/">
-              Shop
-            </NavLink>
-            {user?.email && <NavLink to="/orders">Orders</NavLink>}
-            {user?.role === "ADMIN" && (
-              <NavLink to="/admin/products">Inventory</NavLink>
-            )}
-          </nav>
-          <div className="actions">
-            {user?.email ? (
-              <button
-                className="plain"
-                disabled={working}
-                onClick={() => action(logOut)}
-              >
-                Sign out
-              </button>
-            ) : (
-              <Link className="plain" to="/account">
-                Sign in
-              </Link>
-            )}
-            <Link className="bag" to="/cart">
-              Bag <span>{count}</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className={"boutique "+theme}>
+      <Nav {...{user,products,settings,categories,count,theme,toggle}} bag={()=>bag(true)} logout={()=>action(logOut)}/>
       <main className="wrap">
         {loadingError ? (
           <div role="alert" className="panel">
@@ -177,14 +147,14 @@ function App() {
           </div>
         ) : !ready ? (
           <p role="status" className="panel">
-            Opening the shop…
+            Opening the shop…<span className="skeleton"/>
           </p>
         ) : (
           <Routes>
             <Route
               path="/:section?/:id?"
               element={
-                <Shop
+                <Shop key={location.pathname+location.search+user?.email}
                   {...{
                     products,
                     categories,
@@ -210,7 +180,7 @@ function App() {
             />
             <Route
               path="/account"
-              element={<Account onUser={setUser} demo={demo} />}
+              element={user?.email?<div className="page narrow"><h1>My profile</h1><div className="panel"><p>{user.email}</p><Link to="/orders">Purchase history →</Link></div></div>:<Account onUser={setUser} demo={demo} />}
             />
             <Route path="/orders" element={<OrderHistory user={user} />} />
             <Route
@@ -229,21 +199,24 @@ function App() {
           </Routes>
         )}
       </main>
-      <footer className="wrap">
-        {settings.name}{" "}
+      {drawer&&<Modal drawer close={()=>bag(false)}><Cart {...{products,cart,change,user,working}} checkout={()=>{bag(false);action(checkout)}}/><Link to="/cart" onClick={()=>bag(false)}>View full bag →</Link></Modal>}
+      <footer className="wrap"><div><b>{settings.name}</b><p>{settings.description}</p></div><Link to="/collections">Explore collections ↗</Link>
+      {!user?.email&&!location.pathname.startsWith("/account")&&<button className="icon" disabled={working} onClick={()=>action(demo)}>Try demo</button>}
+
+
         <span>
           {settings.support} {settings.contact} · Prices in INR
         </span>
       </footer>
       {notice && (
         <div className="toastmsg" role="status">
-          {notice}
+          {notice} {count>0&&<button onClick={()=>{bag(true);setNotice("")}}>Preview bag</button>}
           <button onClick={() => setNotice("")} aria-label="Dismiss message">
             ×
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 function Shop({
@@ -253,14 +226,23 @@ function Shop({
   cart,
   change,
   user,
-  demo,
-  working,
+
   notify,
 }) {
   const { section, id } = useParams();
+  const params=new URLSearchParams(useLocation().search)
+  const [model,showModel]=useState(params.get("view")==="3d"),[quick,preview]=useState(null),[zoom,enlarge]=useState(false),[qty,quantity]=useState(1)
+  const [range,restrict]=useState({})
+  const storageKey="cm.wish."+(user?.email||"guest")
+  const [wish,update]=useState(()=>saved(storageKey))
+  function save(key){const next=wish.includes(key)?wish.filter(v=>v!==key):[key,...wish];localStorage.setItem(storageKey,JSON.stringify(next));update(next)}
+  const historyKey="cm.recent."+(user?.email||"guest")
+  const recent=saved(historyKey)
+  useEffect(()=>{if(section==="product")localStorage.setItem(historyKey,JSON.stringify([Number(id),...saved(historyKey).filter(v=>v!==Number(id))].slice(0,12)))},[section,id,historyKey])
+
   const navigate = useNavigate();
   const [category, setCategory] = useState(0),
-    [query, setQuery] = useState(""),
+    [query, setQuery] = useState(params.get("q")||""),
     [sort, setSort] = useState(""),
     [filters, setFilters] = useState({}),
     [photo, setPhoto] = useState(null);
@@ -306,11 +288,14 @@ function Shop({
   const matches = (p) =>
     p.name.toLowerCase().includes(term) ||
     paths.get(p.categoryId)?.some((c) => c.name.toLowerCase().includes(term));
-  const scope = products.filter((p) => !active || belongs(p, active));
+  const lookup=ids=>ids.map(k=>products.find(p=>p.id===k)).filter(Boolean)
+  const best=lookup(settings.popular||[]), newest=[...products].sort((a,b)=>b.id-a.id)
+  const source=section==="new"?newest:section==="best"?best:section==="wishlist"?lookup(wish):products
+  const scope = source.filter((p) => !active || belongs(p, active));
   const facets = current?.definitions?.filter((a) => a.filterable) || [];
   const list = scope.filter(
     (p) =>
-      matches(p) &&
+      matches(p) && (!range.brand||p.brandId===range.brand)&& (!range.stock||p.stock>0)&& (!range.min||p.price>=+range.min)&&(!range.max||p.price<=+range.max)&&
       facets.every(
         (a) =>
           !filters[active]?.[a.name] ||
@@ -369,26 +354,29 @@ function Shop({
     const p = variant
       ? {
           ...parent,
-          ...variant,
+          ...variant,modelId:variant.modelId||parent.modelId,studio:variant.modelId?variant.studio:parent.studio,
           gallery: parent.gallery,
           details: parent.details,
         }
       : parent;
-    if (!p) return unavailable;
+    if (!p||!parent) return unavailable;
     const gallery = p.gallery || [p.imageKey];
     return (
       <div className="page">
         {crumbs(p.categoryId)}
         <div className="adminGrid">
           <div>
-            <img
+            {model&&p.modelId?<div className="stagebox"><Stage item={p}/></div>:<button className="icon zoomphoto" aria-label="Enlarge photo" onClick={()=>enlarge(true)}><img
               className="detailImage"
               alt={p.name}
               src={imageUrl(gallery.includes(photo) ? photo : p.imageKey)}
             />
+            </button>}
+            {zoom&&<Modal close={()=>enlarge(false)}><button className="icon" onClick={e=>document.fullscreenElement?document.exitFullscreen():e.currentTarget.parentElement.requestFullscreen()}>Fullscreen</button><img className="enlarged" src={imageUrl(photo||p.imageKey)} alt={p.name}/></Modal>}
             <div className="tools">
+              {p.modelId&&<button onClick={()=>showModel(!model)}>{model?"View photos":"View in 3D"}</button>}
               {gallery.map((k, i) => (
-                <button key={k} onClick={() => setPhoto(k)}>
+                <button key={k} onClick={() => {showModel(false);setPhoto(k)}}>
                   <img
                     className="thumb"
                     src={imageUrl(k)}
@@ -411,7 +399,7 @@ function Shop({
                   value={p.id}
                   onChange={(e) => {
                     choose(Number(e.target.value));
-                    setPhoto(null);
+                    setPhoto(null);quantity(1);
                   }}
                 >
                   {options.map((v) => (
@@ -432,66 +420,33 @@ function Shop({
                     </p>
                   ),
               )}
+            <div className="purchase"><Love {...{p:parent,wish,save}}/><label>Qty <input type="number" min="1" max={Math.min(99,p.stock)} value={qty} onChange={e=>quantity(Math.max(1,Math.floor(+e.target.value)))}/></label>
             <button
               className="primary"
-              disabled={(cart[p.id] || 0) >= Math.min(99, p.stock)}
+              disabled={(cart[p.id] || 0)+qty > Math.min(99, p.stock)}
               onClick={() => {
-                change(p.id, (cart[p.id] || 0) + 1);
+                change(p.id, (cart[p.id] || 0) + qty);
                 notify(p.name + " added to your bag.");
               }}
             >
               {p.stock ? "Add to bag" : "Sold out"}
-            </button>
+            </button></div><small>{p.stock} available</small>
           </div>
         </div>
+        <Rail {...{wish,save}} title="Related products" items={products.filter(x=>x.id!==parent.id&&x.categoryId===p.categoryId)} to={"/category/"+p.categoryId}/>
+        <Rail {...{wish,save}} title="Recently viewed" items={lookup(recent).filter(x=>x.id!==parent.id)}/>
       </div>
     );
   }
-  if (section && (section !== "category" || !current)) return unavailable;
-  return (
-    <>
-      {section ? (
-        <div className="page categoryHead">
-          {crumbs(active)}
-          <h1>{current.name}</h1>
-          {current.banner && <img alt="" src={imageUrl(current.banner)} />}
-        </div>
-      ) : (
-        <section className="hero">
-          <div>
-            <h1>
-              Everyday
-              <br />
-              <em>essentials.</em>
-            </h1>
-            <p>
-              {settings.description ||
-                "Explore new arrivals and find your next favorite."}
-            </p>
-            <div className="heroActions">
-              <button
-                className="primary"
-                onClick={() =>
-                  document
-                    .getElementById("collection")
-                    .scrollIntoView({ behavior: "smooth" })
-                }
-              >
-                Shop collection <b aria-hidden="true">↗</b>
-              </button>
-              {!user?.email && (
-                <button className="secondary" disabled={working} onClick={demo}>
-                  Try demo
-                </button>
-              )}
-            </div>
-          </div>
-          <img
-            src="/products/collection.webp"
-            alt="Collection of notebooks, a ceramic cup, and a green desk lamp"
-          />
-        </section>
-      )}
+  const titles={new:"New arrivals",wishlist:"Wishlist",best:"Best sellers",collections:"Collections"}
+  if(section&&!Object.hasOwn(titles,section)&&!current)return unavailable
+  const trending=[...new Set([...best,...products])]
+  return (<>
+    {section?<div className="page categoryHead">{crumbs(active)}<h1>{current?.name||titles[section]}</h1>{current?.banner&&<img alt="" src={imageUrl(current.banner)}/>}</div>:<>
+    <Hero products={products}/>
+    <Rail {...{wish,save}} title={best.length?"Trending now":"Editor's picks"} items={trending}/>
+    </>}
+    {quick&&<Modal close={()=>preview(null)}><img className="detailImage" src={imageUrl(quick.imageKey)} alt=""/><h2>{quick.name}</h2><p>{quick.description}</p><Link to={"/product/"+quick.id}>View product · {money(quick.price)} ↗</Link></Modal>}
       <section id="collection">
         <div className="sectionTop">
           <h2>
@@ -568,6 +523,10 @@ function Shop({
             <option value="high">Price · high first</option>
             <option value="name">Name</option>
           </select>
+          {["min","max"].map(k=><input key={k} type="number" min="0" aria-label={k+" price"} placeholder={k+" ₹"} value={range[k]||""} onChange={e=>restrict({...range,[k]:e.target.value})}/>)}
+          {settings.brands?.length>0&&<select aria-label="Filter by brand" value={range.brand||""} onChange={e=>restrict({...range,brand:e.target.value})}><option value="">All brands</option>{settings.brands.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+          <label><input type="checkbox" checked={!!range.stock} onChange={e=>restrict({...range,stock:e.target.checked})}/> In stock</label>
+          <button onClick={()=>{restrict({});setQuery("");setFilters({});setSort("");setCategory(0);if(current)navigate("/collections")}}>Clear filters</button>
           {facets.map((a) => (
             <select
               key={a.name}
@@ -590,7 +549,7 @@ function Shop({
             </select>
           ))}
         </div>
-        <div className="tiles">
+        {cards.length>0&&<h2>Shop by category</h2>}<div className="tiles">
           {cards.map((c) => {
             const sample = stats.get(c.id);
             const key = c.image || sample?.image;
@@ -627,19 +586,19 @@ function Shop({
         </div>
         <div className="grid">
           {list.slice(0, limit * settings.page_size).map((p) => (
-            <article key={p.id}>
+            <div className="cardwrap" key={p.id}><div className="cardtools"><Love {...{p,wish,save}}/><button className="icon peek" onClick={()=>preview(p)}>Quick view</button></div><article>
               <Link to={"/product/" + p.id} className="productImage">
-                <img src={imageUrl(p.imageKey)} alt={p.name} />
+                <img src={imageUrl(p.imageKey)} alt={p.name} />{p.gallery?.length>1&&<span className="alternate" style={{backgroundImage:"url("+imageUrl(p.gallery.find(k=>k!==p.imageKey))+")"}}/>}
               </Link>
               <div className="category">
                 {p.featured ? "★ Featured · " : ""}
-                {p.category}
+                {p.category} {p.originalPrice>p.price&&Math.round(100*(1-p.price/p.originalPrice))+"% off"}
               </div>
               <div className="productTitle">
                 <h3>
                   <Link to={"/product/" + p.id}>{p.name}</Link>
                 </h3>
-                <strong>{money(p.price)}</strong>
+                <strong>{p.grouped?"From ":""}{money(p.price)}</strong>
               </div>
               <p>{p.description}</p>
               {p.grouped ? (
@@ -663,7 +622,7 @@ function Shop({
                   <span aria-hidden="true">＋</span>
                 </button>
               )}
-            </article>
+            </article></div>
           ))}
         </div>
         {list.length > limit * settings.page_size && (
@@ -673,6 +632,12 @@ function Shop({
         )}
         {!list.length && <p>No products match your search.</p>}
       </section>
+      {!section&&<>
+      <Rail {...{wish,save}} title="New arrivals" items={newest} to="/new"/>
+      <Rail {...{wish,save}} title="Best sellers" items={best} to="/best"/>
+      <Rail {...{wish,save}} title="Recently viewed" items={lookup(recent)}/>
+      <Rail {...{wish,save}} title="For you" items={products.filter(x=>!recent.includes(x.id)&&lookup(recent).some(r=>r.categoryId===x.categoryId))}/>
+      </>}
     </>
   );
 }
@@ -710,7 +675,7 @@ function Cart({ products, cart, change, user, working, checkout }) {
                     +
                   </button>
                 </div>
-                <strong>{money(p.price * cart[p.id])}</strong>
+                <strong>{money(p.price * cart[p.id])}</strong><button className="icon" aria-label={"Remove "+p.name} onClick={()=>change(p.id,0)}>×</button>
               </div>
             ))}
           </div>
@@ -733,6 +698,6 @@ function Cart({ products, cart, change, user, working, checkout }) {
 }
 createRoot(document.getElementById("root")).render(
   <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-    <App />
+    <React.Suspense fallback={<p role="status">Loading…</p>}><App /></React.Suspense>
   </HashRouter>,
 );

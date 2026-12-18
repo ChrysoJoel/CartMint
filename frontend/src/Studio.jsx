@@ -39,7 +39,7 @@ export function StudioEditor({draft,patch}){
  }
  const id=draft?item.modelId:preview
  return <details className="panel"><summary>{draft?'Homepage & 3D presentation':'3D model library'}</summary>
- <fieldset disabled={busy} style={{display:'grid',gap:12,paddingBlock:16}}>
+ <div inert={busy?"":undefined} style={{display:'grid',gap:12,paddingBlock:16}}>
  {variants.length>0&&<label>Configure<select value={index} onChange={e=>select(+e.target.value)}><option value="-1">Main product</option>{variants.map((v,i)=><option key={i} value={i}>{v.combination}</option>)}</select></label>}
  {draft&&index<0&&<>
  <label><input type="checkbox" checked={!!studio.hero} onChange={e=>config({hero:e.target.checked})}/> Show in homepage carousel</label>
@@ -59,5 +59,5 @@ export function StudioEditor({draft,patch}){
  {!draft&&<button type="button" disabled={!!models.find(m=>m.id===id)?.uses_count} onClick={async()=>{if(confirm('Delete unused model?'))try{await api.delete('/admin/models/'+id);view('');await load()}catch(e){fail(message(e))}}}>Delete unused model</button>}
  </>}
  {busy&&'Uploading…'}{error&&<p role="alert">{error}</p>}
- </fieldset></details>
+ </div></details>
 }
