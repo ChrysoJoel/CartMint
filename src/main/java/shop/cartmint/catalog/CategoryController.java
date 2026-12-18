@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api")
 class CategoryController {
+  private final shop.cartmint.Activity audit;
   private final Categories categories;
   private final CatalogTree tree;
   private final Products products;
@@ -20,11 +21,13 @@ class CategoryController {
   private final MediaController media;
 
   CategoryController(
+      shop.cartmint.Activity audit,
       CatalogTree tree,
       Categories categories,
       Products products,
       JdbcTemplate db,
       MediaController media) {
+    this.audit = audit;
     this.tree = tree;
     this.categories = categories;
     this.products = products;
@@ -49,6 +52,7 @@ class CategoryController {
     long next = tree.lock();
     input.name = input.name.strip();
     input.checkDefinitions();
+    var old = input.id == null ? null : summary(tree.require(input.id));
     if (input.id == null) {
       input.id = next;
       input.version = null;
@@ -68,7 +72,30 @@ class CategoryController {
       input.check(p.specs == null ? Map.of() : p.specs);
       p.category = input.name;
     }
+    audit.log("Category saved", "Category " + input.id, old, summary(input), null);
     return categories.saveAndFlush(input);
+  }
+
+  String summary(Category c) {
+    return c.name
+        + " parent="
+        + c.parentId
+        + " order="
+        + c.positionIndex
+        + " enabled="
+        + c.enabled
+        + " archived="
+        + c.archived
+        + " featured="
+        + c.featured
+        + " attributes="
+        + c.definitions
+        + " image="
+        + c.image
+        + " banner="
+        + c.banner
+        + " icon="
+        + c.icon;
   }
 
   @DeleteMapping("/admin/categories/{id}")
@@ -80,6 +107,7 @@ class CategoryController {
     if (!products.findByCategoryId(id).isEmpty()
         || categories.findAll().stream().anyMatch(child -> Objects.equals(child.parentId, id)))
       throw Category.invalid("Move products and children before deleting this category.");
+    audit.log("Deleted", "Category " + id, c.name, null, null);
     categories.delete(c);
   }
 
@@ -95,6 +123,12 @@ class CategoryController {
       Product p = products.lock(entry.getKey()).orElseThrow(CategoryController::conflict);
       if (p.version != entry.getValue()) throw conflict();
       target.check(p.specs == null ? Map.of() : p.specs);
+      if (p.parentId != null) throw Category.invalid("Select the parent product.");
+      audit.log("Reassigned", "Product " + p.id, p.category, target.name, null);
+      for (var v : products.findByParentIdOrderById(p.id)) {
+        v.categoryId = target.id;
+        v.category = target.name;
+      }
       p.categoryId = target.id;
       p.category = target.name;
     }
