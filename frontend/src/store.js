@@ -36,4 +36,5 @@ export function read(key, fallback) {
     return fallback;
   }
 }
-export const imageUrl = (key) => "/products/" + key + ".webp";
+export const imageUrl = (key) =>
+  key?.length === 36 ? "/api/media/" + key : "/products/" + key + ".webp";

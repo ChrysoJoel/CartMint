@@ -531,3 +531,17 @@ footer span {
     transition: none !important;
   }
 }
+.manager,.manager * {min-width:0;overflow-wrap:anywhere}
+.manager input,.manager select,.manager textarea{max-width:100%}
+.manager .inventoryRow {margin:0;gap:8px;text-align:left}
+.manager .inventoryRow span{flex-shrink:0}
+.manager h3{font:23px Georgia;margin:12px 0 0}
+.pick,.tools {display:flex;align-items:center;gap:10px}
+.tools {flex-wrap:wrap;margin:12px 0}
+.tools label {display:flex;align-items:center;gap:6px;text-transform:capitalize}
+.tools button,.replace {background:#edf3e9;border:1px solid #d5ddcf;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;color:#254a37}
+.tools button[aria-pressed=true]{background:#254a37;color:white}
+.replace:focus-within{outline:2px solid}
+.thumb {width:60px;height:60px;border-radius:9px;object-fit:cover}
+.drop {border:1px dashed #779981;padding:14px;border-radius:12px;background:#f3f7ef;cursor:pointer}
+.drop input{width:100%;padding:6px;background:transparent;border:none}
