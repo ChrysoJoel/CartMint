@@ -1,6 +1,8 @@
 import { reportUnexpected } from "./monitoring";
 import React, { useState, useEffect, useCallback } from "react";
 import { api, imageUrl, message } from "./store";
+import { Details, Filters, Transfers } from "./admin/ProductTools";
+import { params } from "./admin/shared";
 import { pathOf } from "./tree";
 
 const product = {
@@ -9,6 +11,8 @@ const product = {
   description: "",
   price: "",
   stock: 0,
+  visible: true,
+  variants: [],
   gallery: [],
   imageKey: "",
   specs: {},
@@ -288,35 +292,93 @@ function SpecFields({ fields, values, set }) {
   });
 }
 
-export function Inventory({ user, refresh }) {
+export function Inventory({ user, refresh, section, initial }) {
   if (user?.role !== "ADMIN")
     return <div className="panel">Administrator access required.</div>;
-  return <Editor refresh={refresh} />;
+  return <Editor refresh={refresh} section={section} initial={initial} />;
 }
 
-function Editor({ refresh }) {
+function Editor({ refresh, section, initial = "" }) {
+  const [filters, setFilters] = useState({}),
+    [page, turn] = useState(0),
+    [total, count] = useState(0),
+    [brands, setBrands] = useState([]),
+    [library, setLibrary] = useState([]),
+    [counts, totals] = useState({}),
+    [action, act] = useState("DRAFT");
+  const initialCat = section === "categories";
+
   const [categories, setCategories] = useState([]),
     [products, setProducts] = useState([]),
-    [isCat, mode] = useState(false),
-    [draft, setDraft] = useState(product),
+    [isCat, mode] = useState(initialCat),
+    [draft, setDraft] = useState(initialCat ? category : product),
     [busy, setBusy] = useState(false),
     [error, fail] = useState(""),
     [saved, report] = useState(""),
-    [query, search] = useState(""),
+    [query, search] = useState(initial),
     [status, filter] = useState(""),
     [selection, select] = useState({}),
     [target, aim] = useState(null);
-  const load = useCallback(async () => {
-    const [a, b] = await Promise.all([
-      api.get("/admin/categories"),
-      api.get("/admin/products"),
-    ]);
-    setCategories(a.data);
-    setProducts(b.data);
-  }, []);
+  const url =
+    "/admin/catalog?" + params({ ...filters, q: isCat ? "" : query, page });
+  const load = useCallback(
+    async (signal) => {
+      const get = (path) =>
+        api.get("/admin/" + path, { signal }).then((r) => r.data);
+      const [cats, br, images, data] = await Promise.all([
+        get("categories"),
+        get("brands"),
+        get("media"),
+        isCat ? get("products") : api.get(url, { signal }).then((r) => r.data),
+      ]);
+      if (signal?.aborted) return;
+      setCategories(cats);
+      setBrands(br);
+      setLibrary(images);
+      if (isCat) {
+        const counts = {};
+        for (const x of data)
+          if (!x.parentId)
+            counts[x.categoryId] = (counts[x.categoryId] || 0) + 1;
+        totals(counts);
+      } else {
+        count(data.total || 0);
+        setProducts(
+          (data.items || []).map((p) => ({
+            ...p,
+            cost: data.costs[p.id],
+            variants: data.variants.filter((x) => x.parentId === p.id),
+          })),
+        );
+      }
+    },
+    [url, isCat],
+  );
   useEffect(() => {
-    load().catch((e) => fail(message(e)));
+    const controller = new AbortController();
+    const t = setTimeout(
+      () =>
+        load(controller.signal).catch((e) => {
+          if (!controller.signal.aborted) fail(message(e));
+        }),
+      100,
+    );
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
   }, [load]);
+  function reorder(from, to) {
+    const list = [...categories];
+    list.splice(to, 0, ...list.splice(from, 1));
+    run(async () => {
+      await api.post(
+        "/admin/positions",
+        list.map(({ id, version }) => ({ id, version })),
+      );
+      await done("Order updated.");
+    });
+  }
   async function run(fn) {
     setBusy(true);
     fail("");
@@ -374,8 +436,13 @@ function Editor({ refresh }) {
           fail("Add at least one product image.");
           return;
         }
-        if (draft.id) await api.put("/admin/products/" + draft.id, draft);
-        else await api.post("/admin/products", draft);
+        const payload = {
+          ...draft,
+          sku: draft.sku || null,
+          reason: draft.reason || "Inventory editor correction",
+        };
+        if (draft.id) await api.put("/admin/products/" + draft.id, payload);
+        else await api.post("/admin/products", payload);
       }
       await done(isCat ? "Category saved." : "Inventory saved.");
     });
@@ -385,18 +452,22 @@ function Editor({ refresh }) {
   const current = categories.find((c) => c.id === draft.categoryId);
   return (
     <fieldset className="page manager" disabled={busy}>
-      <h1>Inventory</h1>
-      <div className="filters">
-        {["Products", "Categories"].map((name, i) => (
-          <button
-            key={name}
-            className={isCat === !!i ? "chosen" : ""}
-            onClick={() => tab(!!i)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {!section && (
+        <>
+          <h1>Inventory</h1>
+          <div className="filters">
+            {["Products", "Categories"].map((name, i) => (
+              <button
+                key={name}
+                className={isCat === !!i ? "chosen" : ""}
+                onClick={() => tab(!!i)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="adminGrid">
         <div className="panel formgrid">
           <button
@@ -409,7 +480,10 @@ function Editor({ refresh }) {
             type="search"
             placeholder={isCat ? "Search categories" : "Search inventory"}
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              search(e.target.value);
+              turn(0);
+            }}
           />
           {isCat ? (
             <>
@@ -430,56 +504,164 @@ function Editor({ refresh }) {
                     c.name.toLowerCase().includes(query.toLowerCase()),
                 )
                 .map((c) => (
-                  <button
+                  <div
                     key={c.id}
-                    className="inventoryRow"
-                    onClick={() => edit(c)}
+                    className="pick"
+                    draggable
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData(
+                        "text/plain",
+                        String(categories.indexOf(c)),
+                      )
+                    }
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const n = Number(e.dataTransfer.getData("text/plain"));
+                      if (categories[n]) reorder(n, categories.indexOf(c));
+                    }}
                   >
-                    <strong>
-                      {pathOf(categories, c.id)
-                        .map((x) => x.name)
-                        .join(" / ")}
-                    </strong>
-                    <small>{state(c)}</small>
-                  </button>
+                    <button
+                      aria-label={"Move up " + c.name}
+                      disabled={categories.indexOf(c) === 0}
+                      onClick={() =>
+                        reorder(
+                          categories.indexOf(c),
+                          categories.indexOf(c) - 1,
+                        )
+                      }
+                    >
+                      ↑
+                    </button>
+                    <button
+                      aria-label={"Move down " + c.name}
+                      disabled={categories.indexOf(c) === categories.length - 1}
+                      onClick={() =>
+                        reorder(
+                          categories.indexOf(c),
+                          categories.indexOf(c) + 1,
+                        )
+                      }
+                    >
+                      ↓
+                    </button>
+                    <button
+                      key={c.id}
+                      className="inventoryRow"
+                      onClick={() => edit(c)}
+                    >
+                      <strong>
+                        {pathOf(categories, c.id)
+                          .map((x) => x.name)
+                          .join(" / ")}
+                      </strong>
+                      <small>
+                        {counts[c.id] || 0} · {state(c)}
+                      </small>
+                    </button>
+                  </div>
                 ))}
             </>
           ) : (
             <>
-              {products
-                .filter((p) =>
-                  p.name.toLowerCase().includes(query.toLowerCase()),
-                )
-                .map((p) => (
-                  <div className="pick" key={p.id}>
-                    <input
-                      type="checkbox"
-                      aria-label={"Select " + p.name}
-                      checked={p.id in selection}
-                      onChange={() => {
-                        const next = { ...selection };
-                        if (p.id in next) delete next[p.id];
-                        else next[p.id] = p.version;
-                        select(next);
-                      }}
-                    />
-                    <button
-                      className="inventoryRow"
-                      onClick={() =>
-                        edit({
-                          ...p,
-                          gallery: p.gallery || [p.imageKey],
-                          specs: p.specs || {},
-                        })
-                      }
-                    >
-                      <strong>{p.name}</strong>
-                      <span>{p.stock} in stock</span>
-                    </button>
-                  </div>
-                ))}
+              <Filters
+                {...{
+                  filters,
+                  set: (v) => {
+                    setFilters(v);
+                    turn(0);
+                  },
+                  categories,
+                  brands,
+                  page,
+                  turn,
+                  total,
+                }}
+              />
+              <Transfers
+                {...{ filters: { ...filters, q: query }, load, run }}
+              />
+              {!products.length && (
+                <p>No matching products. Clear filters or add a product.</p>
+              )}
+              {products.map((p) => (
+                <div className="pick" key={p.id}>
+                  <input
+                    type="checkbox"
+                    aria-label={"Select " + p.name}
+                    checked={p.id in selection}
+                    onChange={() => {
+                      const next = { ...selection };
+                      if (p.id in next) delete next[p.id];
+                      else next[p.id] = p.version;
+                      select(next);
+                    }}
+                  />
+                  <button
+                    className="inventoryRow"
+                    onClick={() =>
+                      edit({
+                        ...p,
+                        gallery: p.gallery || [p.imageKey],
+                        specs: p.specs || {},
+                      })
+                    }
+                  >
+                    <img className="thumb" alt="" src={imageUrl(p.imageKey)} />
+                    <strong>
+                      {p.name}
+                      <small>
+                        {p.sku} · {p.publication}
+                      </small>
+                    </strong>
+                    <span>
+                      {p.grouped
+                        ? p.variants.reduce(
+                            (n, v) => n + (v.enabled ? v.stock : 0),
+                            0,
+                          )
+                        : p.stock}{" "}
+                      in stock
+                    </span>
+                  </button>
+                </div>
+              ))}
               {!!Object.keys(selection).length && (
                 <>
+                  <div className="bar">
+                    <select
+                      aria-label="Bulk action"
+                      value={action}
+                      onChange={(e) => act(e.target.value)}
+                    >
+                      {[
+                        "DRAFT",
+                        "PUBLISHED",
+                        "ARCHIVED",
+                        "FEATURE",
+                        "UNFEATURE",
+                        "DELETE",
+                      ].map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm("Apply " + action + " to selected products?")
+                        )
+                          run(async () => {
+                            await api.post("/admin/batch", {
+                              versions: selection,
+                              action,
+                            });
+                            await done("Products updated.");
+                          });
+                      }}
+                    >
+                      Apply selected
+                    </button>
+                  </div>
                   <CategorySelect
                     categories={categories}
                     value={target}
@@ -509,6 +691,32 @@ function Editor({ refresh }) {
           <h2>
             {draft.id ? "Edit" : "New"} {isCat ? "category" : "product"}
           </h2>
+          {!isCat && draft.id && (
+            <button
+              type="button"
+              onClick={() =>
+                edit({
+                  ...draft,
+                  id: null,
+                  version: null,
+                  sku: "",
+                  name: draft.name + " copy",
+                  publication: "DRAFT",
+                  stock: 0,
+                  variants: draft.variants.map((v) => ({
+                    ...v,
+                    id: null,
+                    version: null,
+                    sku: "",
+                    stock: 0,
+                  })),
+                })
+              }
+            >
+              Duplicate product
+            </button>
+          )}
+          {!isCat && <h3>Basic information</h3>}
           <label>
             Name
             <input required maxLength={isCat ? 60 : 120} {...field("name")} />
@@ -579,52 +787,53 @@ function Editor({ refresh }) {
               )}
             </>
           ) : (
-            <>
-              <label>
-                Category
-                <CategorySelect
-                  categories={categories}
-                  value={draft.categoryId}
-                  onChange={(categoryId) => patch({ categoryId, specs: {} })}
+            <Details
+              {...{ draft, patch, brands, field, library }}
+              category={
+                <label>
+                  Category
+                  <CategorySelect
+                    categories={categories}
+                    value={draft.categoryId}
+                    onChange={(categoryId) => patch({ categoryId, specs: {} })}
+                  />
+                </label>
+              }
+              attributes={
+                <SpecFields
+                  fields={current?.definitions || []}
+                  values={draft.specs}
+                  set={(specs) => patch({ specs })}
                 />
-              </label>
-              <SpecFields
-                fields={current?.definitions || []}
-                values={draft.specs}
-                set={(specs) => patch({ specs })}
-              />
-              <label>
-                Description
-                <textarea required maxLength={500} {...field("description")} />
-              </label>
-              <label>
-                Price (₹)
-                <input
-                  type="number"
-                  required
-                  min=".01"
-                  step=".01"
-                  {...field("price")}
+              }
+              gallery={
+                <Gallery
+                  items={draft.gallery}
+                  primary={draft.imageKey}
+                  run={run}
+                  onChange={(gallery, imageKey) =>
+                    patch({
+                      gallery,
+                      imageKey,
+                      variants: draft.variants.map((v) =>
+                        gallery.includes(v.imageKey) ? v : { ...v, imageKey },
+                      ),
+                    })
+                  }
                 />
-              </label>
-              <label>
-                Stock
-                <input type="number" required min="0" {...field("stock")} />
-              </label>
-              <Gallery
-                items={draft.gallery}
-                primary={draft.imageKey}
-                run={run}
-                onChange={(gallery, imageKey) => patch({ gallery, imageKey })}
-              />
-            </>
+              }
+            />
           )}
           {error && (
             <div className="error" role="alert">
               {error}
             </div>
           )}
-          {(saved || busy) && <p role="status">{busy ? "Working…" : saved}</p>}
+          {(saved || busy) && (
+            <p className={busy ? "" : "toastmsg"} role="status">
+              {busy ? "Working…" : saved}
+            </p>
+          )}
           <button className="primary">
             Save {isCat ? "category" : "product"}
           </button>

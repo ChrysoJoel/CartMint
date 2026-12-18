@@ -197,9 +197,8 @@ export function OrderDetail({ user, refresh }) {
       <ErrorBox error={error} />
       {receipt ? (
         <div className="panel">
-          <p className="state">
-            {statuses[receipt.order.status]}</p><p>{receipt.order.fulfillment}
-          </p>
+          <p className="state">{statuses[receipt.order.status]}</p>
+          <p>{receipt.order.fulfillment}</p>
           {receipt.items.map((l) => (
             <div className="orderrow" key={l.productId}>
               <img className="thumb" alt="" src={imageUrl(l.imageKey)} />
