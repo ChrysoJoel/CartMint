@@ -12,6 +12,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import shop.cartmint.catalog.Categories;
 import shop.cartmint.catalog.Product;
 import shop.cartmint.catalog.Products;
 
@@ -39,7 +40,10 @@ public class OrderService {
   private final JdbcClient db;
   private final Products products;
 
-  public OrderService(JdbcClient db, Products products) {
+  private final Categories categories;
+
+  public OrderService(JdbcClient db, Products products, Categories categories) {
+    this.categories = categories;
     this.db = db;
     this.products = products;
   }
@@ -73,8 +77,11 @@ public class OrderService {
       return receipt(email, prior.get().id());
     }
     var lines = new ArrayList<Line>();
+    var visible = categories.visibleIds();
     for (var item : items.entrySet()) {
       Product p = products.findById(item.getKey()).orElseThrow(() -> missing("Product"));
+      if (p.categoryId != null && !visible.contains(p.categoryId))
+        throw conflict("Product unavailable");
       if (p.stock < item.getValue()) throw conflict(p.name + " has insufficient stock");
       lines.add(new Line(p.id, p.name, p.price, item.getValue()));
     }
