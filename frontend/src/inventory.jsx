@@ -1,4 +1,4 @@
-import {reportUnexpected} from "./monitoring";
+import { reportUnexpected } from "./monitoring";
 import React, { useState, useEffect, useCallback } from "react";
 import { api, imageUrl, message } from "./store";
 import { pathOf } from "./tree";

@@ -1,4 +1,5 @@
 import "./monitoring";
+import { pathOf } from "./tree";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -8,6 +9,7 @@ import {
   Routes,
   Route,
   useNavigate,
+  useParams,
 } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
@@ -16,6 +18,7 @@ import { Account, OrderDetail, OrderHistory, Inventory } from "./screens";
 
 function App() {
   const [user, setUser] = useState(null),
+    [categories, setCategories] = useState([]),
     [products, setProducts] = useState([]),
     [ready, setReady] = useState(false);
   const [cart, setCart] = useState(() => read("cm.cart", {})),
@@ -25,7 +28,11 @@ function App() {
   const gate = useRef(false),
     navigate = useNavigate();
   const refresh = useCallback(async () => {
-    const { data } = await api.get("/products");
+    const [{ data }, tree] = await Promise.all([
+      api.get("/products"),
+      api.get("/categories"),
+    ]);
+    setCategories(tree.data);
     setProducts(data);
   }, []);
   const load = useCallback(async () => {
@@ -90,6 +97,7 @@ function App() {
       return;
     }
     const items = Object.entries(cart)
+      .filter(([id]) => products.some((p) => p.id === Number(id)))
       .map(([id, quantity]) => ({ productId: Number(id), quantity }))
       .sort((a, b) => a.productId - b.productId);
     const signature = JSON.stringify([user.email, items]);
@@ -106,7 +114,8 @@ function App() {
     sessionStorage.removeItem("cm.checkout");
     navigate("/orders/" + data.order.id);
   }
-  const count = Object.values(cart).reduce((a, b) => a + b, 0);
+  const available = products.filter((p) => cart[p.id]);
+  const count = available.map((p) => cart[p.id]).reduce((a, b) => a + b, 0);
   return (
     <>
       <header>
@@ -154,10 +163,10 @@ function App() {
         ) : (
           <Routes>
             <Route
-              path="/"
+              path="/:section?/:id?"
               element={
                 <Shop
-                  {...{ products, cart, change, user, working }}
+                  {...{ products, categories, cart, change, user, working }}
                   demo={() => action(demo)}
                   notify={setNotice}
                 />
@@ -179,7 +188,13 @@ function App() {
             <Route path="/orders" element={<OrderHistory user={user} />} />
             <Route
               path="/orders/:id"
-              element={<OrderDetail user={user} refresh={refresh} />}
+              element={
+                <OrderDetail
+                  products={products}
+                  user={user}
+                  refresh={refresh}
+                />
+              }
             />
             <Route
               path="/admin"
@@ -211,47 +226,185 @@ function App() {
     </>
   );
 }
-function Shop({ products, cart, change, user, demo, working, notify }) {
-  const [category, setCategory] = useState("All"),
-    [query, setQuery] = useState("");
-  const list = products.filter(
-    (p) =>
-      (category === "All" || p.category === category) &&
-      p.name.toLowerCase().includes(query.toLowerCase().trim()),
+function Shop({
+  categories,
+  products,
+  cart,
+  change,
+  user,
+  demo,
+  working,
+  notify,
+}) {
+  const { section, id } = useParams();
+  const navigate = useNavigate();
+  const [category, setCategory] = useState(0),
+    [query, setQuery] = useState(""),
+    [sort, setSort] = useState(""),
+    [filters, setFilters] = useState({}),
+    [photo, setPhoto] = useState(null);
+  const active = section === "category" ? Number(id) : category;
+  const current = categories.find((c) => c.id === active);
+  const paths = new Map(
+    categories.map((c) => [c.id, pathOf(categories, c.id)]),
   );
-  return (
-    <>
-      <section className="hero">
-        <div>
-          <h1>
-            Everyday
-            <br />
-            <em>essentials.</em>
-          </h1>
-          <p>Desk goods, stationery, and daily carry.</p>
-          <div className="heroActions">
+  function belongs(p, key) {
+    return paths.get(p.categoryId)?.some((c) => c.id === key);
+  }
+  const term = query.trim().toLowerCase();
+  const matches = (p) =>
+    p.name.toLowerCase().includes(term) ||
+    paths.get(p.categoryId)?.some((c) => c.name.toLowerCase().includes(term));
+  const scope = products.filter((p) => !active || belongs(p, active));
+  const facets = current?.definitions?.filter((a) => a.filterable) || [];
+  const list = scope.filter(
+    (p) =>
+      matches(p) &&
+      facets.every(
+        (a) =>
+          !filters[active]?.[a.name] ||
+          p.specs?.[a.name] === filters[active][a.name],
+      ),
+  );
+  if (sort)
+    list.sort((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name)
+        : sort === "low"
+          ? a.price - b.price
+          : b.price - a.price,
+    );
+  const cards = categories
+    .filter((c) =>
+      term
+        ? c.name.toLowerCase().includes(term)
+        : active
+          ? c.parentId === active
+          : !c.parentId || c.featured,
+    )
+    .sort((a, b) => Number(b.featured) - Number(a.featured));
+  const crumbs = (key) => (
+    <div className="crumbs">
+      <Link
+        to="/"
+        onClick={() => {
+          setCategory(0);
+          setQuery("");
+          setFilters({});
+        }}
+      >
+        Shop
+      </Link>
+      {paths.get(key)?.map((c) => (
+        <React.Fragment key={c.id}>
+          {" "}
+          / <Link to={"/category/" + c.id}>{c.name}</Link>
+        </React.Fragment>
+      ))}
+    </div>
+  );
+  const unavailable = (
+    <div className="panel">
+      <Link to="/">Return to shop</Link>
+    </div>
+  );
+  if (section === "product") {
+    const p = products.find((x) => x.id === Number(id));
+    if (!p) return unavailable;
+    const gallery = p.gallery || [p.imageKey];
+    return (
+      <div className="page">
+        {crumbs(p.categoryId)}
+        <div className="adminGrid">
+          <div>
+            <img
+              className="detailImage"
+              alt={p.name}
+              src={imageUrl(gallery.includes(photo) ? photo : p.imageKey)}
+            />
+            <div className="tools">
+              {gallery.map((k, i) => (
+                <button key={k} onClick={() => setPhoto(k)}>
+                  <img
+                    className="thumb"
+                    src={imageUrl(k)}
+                    alt={"View image " + (i + 1)}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h1>{p.name}</h1>
+            <h2>{money(p.price)}</h2>
+            <p>{p.description}</p>
+            {categories
+              .find((c) => c.id === p.categoryId)
+              ?.definitions?.map(
+                (a) =>
+                  p.specs?.[a.name] && (
+                    <p key={a.name}>
+                      <strong>{a.name}</strong> · {p.specs[a.name]} {a.unit}
+                    </p>
+                  ),
+              )}
             <button
               className="primary"
-              onClick={() =>
-                document
-                  .getElementById("collection")
-                  .scrollIntoView({ behavior: "smooth" })
-              }
+              disabled={(cart[p.id] || 0) >= Math.min(99, p.stock)}
+              onClick={() => {
+                change(p.id, (cart[p.id] || 0) + 1);
+                notify(p.name + " added to your bag.");
+              }}
             >
-              Shop collection <b aria-hidden="true">↗</b>
+              {p.stock ? "Add to bag" : "Sold out"}
             </button>
-            {!user?.email && (
-              <button className="secondary" disabled={working} onClick={demo}>
-                Try demo
-              </button>
-            )}
           </div>
         </div>
-        <img
-          src="/products/collection.webp"
-          alt="Collection of notebooks, a ceramic cup, and a green desk lamp"
-        />
-      </section>
+      </div>
+    );
+  }
+  if (section && (section !== "category" || !current)) return unavailable;
+  return (
+    <>
+      {section ? (
+        <div className="page categoryHead">
+          {crumbs(active)}
+          <h1>{current.name}</h1>
+          {current.banner && <img alt="" src={imageUrl(current.banner)} />}
+        </div>
+      ) : (
+        <section className="hero">
+          <div>
+            <h1>
+              Everyday
+              <br />
+              <em>essentials.</em>
+            </h1>
+            <p>Explore new arrivals and find your next favorite.</p>
+            <div className="heroActions">
+              <button
+                className="primary"
+                onClick={() =>
+                  document
+                    .getElementById("collection")
+                    .scrollIntoView({ behavior: "smooth" })
+                }
+              >
+                Shop collection <b aria-hidden="true">↗</b>
+              </button>
+              {!user?.email && (
+                <button className="secondary" disabled={working} onClick={demo}>
+                  Try demo
+                </button>
+              )}
+            </div>
+          </div>
+          <img
+            src="/products/collection.webp"
+            alt="Collection of notebooks, a ceramic cup, and a green desk lamp"
+          />
+        </section>
+      )}
       <section id="collection">
         <div className="sectionTop">
           <h2>The collection</h2>
@@ -264,26 +417,131 @@ function Shop({ products, cart, change, user, demo, working, notify }) {
           />
         </div>
         <div className="filters">
-          {["All", ...new Set(products.map((p) => p.category))].map((c) => (
-            <button
-              key={c}
-              aria-pressed={category === c}
-              className={category === c ? "chosen" : ""}
-              onClick={() => setCategory(c)}
+          <button
+            className={!active ? "chosen" : ""}
+            onClick={() => {
+              setCategory(0);
+              setFilters({});
+              navigate("/");
+            }}
+          >
+            All
+          </button>
+          {categories
+            .filter((c) => !c.parentId)
+            .map((c) => (
+              <button
+                key={c.id}
+                aria-pressed={active === c.id}
+                className={active === c.id ? "chosen" : ""}
+                onClick={() => {
+                  setCategory(c.id);
+                  setFilters({});
+                  if (section) navigate("/category/" + c.id);
+                }}
+              >
+                {c.name}
+              </button>
+            ))}
+          <select
+            aria-label="Browse categories"
+            value={active}
+            onChange={(e) => {
+              setCategory(0);
+              setQuery("");
+              setFilters({});
+              navigate(
+                e.target.value === "0" ? "/" : "/category/" + e.target.value,
+              );
+            }}
+          >
+            <option value="0">Browse categories</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {paths
+                  .get(c.id)
+                  .map((x) => x.name)
+                  .join(" / ")}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Sort products"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="">Default order</option>
+            <option value="low">Price · low first</option>
+            <option value="high">Price · high first</option>
+            <option value="name">Name</option>
+          </select>
+          {facets.map((a) => (
+            <select
+              key={a.name}
+              aria-label={a.name}
+              value={filters[active]?.[a.name] || ""}
+              onChange={(e) =>
+                setFilters({
+                  [active]: { ...filters[active], [a.name]: e.target.value },
+                })
+              }
             >
-              {c}
-            </button>
+              <option value="">{a.name} · All</option>
+              {[
+                ...new Set(scope.map((p) => p.specs?.[a.name]).filter(Boolean)),
+              ].map((v) => (
+                <option value={v} key={v}>
+                  {v} {a.unit}
+                </option>
+              ))}
+            </select>
           ))}
+        </div>
+        <div className="tiles">
+          {cards.map((c) => {
+            const sample = products.filter((p) => belongs(p, c.id));
+            const key = c.image || sample[0]?.imageKey;
+            return (
+              <Link
+                key={c.id}
+                to={"/category/" + c.id}
+                onClick={() => {
+                  setQuery("");
+                  setFilters({});
+                }}
+                style={
+                  key
+                    ? {
+                        backgroundImage:
+                          "linear-gradient(90deg,#153b2ee8,#153b2e44),url(" +
+                          imageUrl(key) +
+                          ")",
+                      }
+                    : {}
+                }
+              >
+                <small>
+                  {c.featured ? "★ Featured · " : ""}
+                  {sample.length} products
+                </small>
+                <span>
+                  {c.icon && <img alt="" src={imageUrl(c.icon)} />} {c.name} ↗
+                </span>
+              </Link>
+            );
+          })}
         </div>
         <div className="grid">
           {list.map((p) => (
             <article key={p.id}>
-              <div className="productImage">
+              <Link to={"/product/" + p.id} className="productImage">
                 <img src={imageUrl(p.imageKey)} alt={p.name} />
-              </div>
+              </Link>
               <div className="category">{p.category}</div>
               <div className="productTitle">
-                <h3>{p.name}</h3>
+                <h3>
+                  <Link to={"/product/" + p.id}>{p.name}</Link>
+                </h3>
                 <strong>{money(p.price)}</strong>
               </div>
               <p>{p.description}</p>
@@ -364,7 +622,7 @@ function Cart({ products, cart, change, user, working, checkout }) {
   );
 }
 createRoot(document.getElementById("root")).render(
-  <HashRouter>
+  <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <App />
   </HashRouter>,
 );
