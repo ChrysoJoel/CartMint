@@ -18,6 +18,7 @@ RUN mvn -B -ntp -Dmaven.test.skip=true package
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /app
 COPY --from=backend /app/target/cartmint-1.0.0.jar /app/cartmint.jar
+RUN mkdir /app/media && chown 10001:10001 /app/media
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java","-jar","/app/cartmint.jar"]

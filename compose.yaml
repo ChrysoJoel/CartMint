@@ -31,8 +31,14 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-cartmint-local}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    volumes:
+      - cartmint-media:/app/media
     depends_on:
       db:
         condition: service_healthy
 volumes:
   cartmint-db:
+  cartmint-media:

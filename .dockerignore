@@ -12,3 +12,5 @@ e2e/
 ci/
 .github/
 frontend/private-maps/
+
+media/
