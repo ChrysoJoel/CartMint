@@ -10,13 +10,17 @@ import {
   Route,
   useNavigate,
   useParams,
+  useLocation,
 } from "react-router-dom";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
 import { api, session, money, message, read, imageUrl } from "./store";
-import { Account, OrderDetail, OrderHistory, Inventory } from "./screens";
+import { Account, OrderDetail, OrderHistory } from "./screens";
 
+import { Admin } from "./admin/Admin";
 function App() {
+  const location = useLocation();
+  const [settings, configure] = useState({});
   const [user, setUser] = useState(null),
     [categories, setCategories] = useState([]),
     [products, setProducts] = useState([]),
@@ -28,10 +32,13 @@ function App() {
   const gate = useRef(false),
     navigate = useNavigate();
   const refresh = useCallback(async () => {
-    const [{ data }, tree] = await Promise.all([
+    const [{ data }, tree, config] = await Promise.all([
       api.get("/products"),
       api.get("/categories"),
+      api.get("/settings"),
     ]);
+    configure(config.data);
+    document.title = config.data.name;
     setCategories(tree.data);
     setProducts(data);
   }, []);
@@ -114,6 +121,12 @@ function App() {
     sessionStorage.removeItem("cm.checkout");
     navigate("/orders/" + data.order.id);
   }
+  if (ready && location.pathname.startsWith("/admin"))
+    return user?.role === "ADMIN" ? (
+      <Admin {...{ refresh, user, settings }} logout={() => action(logOut)} />
+    ) : (
+      <div className="panel">Administrator access required.</div>
+    );
   const available = products.filter((p) => cart[p.id]);
   const count = available.map((p) => cart[p.id]).reduce((a, b) => a + b, 0);
   return (
@@ -121,15 +134,21 @@ function App() {
       <header>
         <div className="wrap navrow">
           <Link className="brand" to="/">
-            <span className="sprout" aria-hidden="true" />
-            CartMint
+            {settings.logo ? (
+              <img width="32" alt="" src={imageUrl(settings.logo)} />
+            ) : (
+              <span className="sprout" aria-hidden="true" />
+            )}
+            {settings.name || "CartMint"}
           </Link>
           <nav aria-label="Main navigation">
             <NavLink end to="/">
               Shop
             </NavLink>
             {user?.email && <NavLink to="/orders">Orders</NavLink>}
-            {user?.role === "ADMIN" && <NavLink to="/admin">Inventory</NavLink>}
+            {user?.role === "ADMIN" && (
+              <NavLink to="/admin/products">Inventory</NavLink>
+            )}
           </nav>
           <div className="actions">
             {user?.email ? (
@@ -166,7 +185,15 @@ function App() {
               path="/:section?/:id?"
               element={
                 <Shop
-                  {...{ products, categories, cart, change, user, working }}
+                  {...{
+                    products,
+                    categories,
+                    settings,
+                    cart,
+                    change,
+                    user,
+                    working,
+                  }}
                   demo={() => action(demo)}
                   notify={setNotice}
                 />
@@ -191,10 +218,6 @@ function App() {
               element={<OrderDetail user={user} refresh={refresh} />}
             />
             <Route
-              path="/admin"
-              element={<Inventory {...{ user, products, refresh }} />}
-            />
-            <Route
               path="*"
               element={
                 <div className="panel">
@@ -207,7 +230,10 @@ function App() {
         )}
       </main>
       <footer className="wrap">
-        CartMint <span>Everyday goods · Prices in INR</span>
+        {settings.name}{" "}
+        <span>
+          {settings.support} {settings.contact} · Prices in INR
+        </span>
       </footer>
       {notice && (
         <div className="toastmsg" role="status">
@@ -222,7 +248,8 @@ function App() {
 }
 function Shop({
   categories,
-  products,
+  settings,
+  products: all,
   cart,
   change,
   user,
@@ -237,6 +264,29 @@ function Shop({
     [sort, setSort] = useState(""),
     [filters, setFilters] = useState({}),
     [photo, setPhoto] = useState(null);
+  const [chosen, choose] = useState(null),
+    [limit, more] = useState(1);
+  const variants = new Map();
+  for (const x of all)
+    if (x.parentId) {
+      if (!variants.has(x.parentId)) variants.set(x.parentId, []);
+      variants.get(x.parentId).push(x);
+    }
+  const products = all
+    .filter((x) => !x.parentId)
+    .map((x) => {
+      const options = variants.get(x.id) || [];
+      return x.grouped
+        ? {
+            ...x,
+            price: options.length
+              ? Math.min(...options.map((v) => v.price))
+              : x.price,
+            stock: options.reduce((sum, v) => sum + v.stock, 0),
+          }
+        : x;
+    })
+    .sort((a, b) => Number(b.featured) - Number(a.featured));
   const active = section === "category" ? Number(id) : category;
   const current = categories.find((c) => c.id === active);
   const paths = new Map(
@@ -310,7 +360,20 @@ function Shop({
     </div>
   );
   if (section === "product") {
-    const p = products.find((x) => x.id === Number(id));
+    const parent = products.find((x) => x.id === Number(id)),
+      options = variants.get(Number(id)) || [];
+    const variant =
+      options.find((x) => x.id === chosen) ||
+      options.find((x) => x.stock) ||
+      options[0];
+    const p = variant
+      ? {
+          ...parent,
+          ...variant,
+          gallery: parent.gallery,
+          details: parent.details,
+        }
+      : parent;
     if (!p) return unavailable;
     const gallery = p.gallery || [p.imageKey];
     return (
@@ -338,7 +401,27 @@ function Shop({
           <div>
             <h1>{p.name}</h1>
             <h2>{money(p.price)}</h2>
+            <p>{settings.brands?.find((b) => b.id === p.brandId)?.name}</p>
             <p>{p.description}</p>
+            <p>{p.details}</p>
+            {parent.grouped && (
+              <label className="d-block mb-3">
+                Variant{" "}
+                <select
+                  value={p.id}
+                  onChange={(e) => {
+                    choose(Number(e.target.value));
+                    setPhoto(null);
+                  }}
+                >
+                  {options.map((v) => (
+                    <option key={v.id} value={v.id} disabled={!v.stock}>
+                      {v.combination} · {money(v.price)} · {v.stock} available
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {categories
               .find((c) => c.id === p.categoryId)
               ?.definitions?.map(
@@ -381,7 +464,10 @@ function Shop({
               <br />
               <em>essentials.</em>
             </h1>
-            <p>Explore new arrivals and find your next favorite.</p>
+            <p>
+              {settings.description ||
+                "Explore new arrivals and find your next favorite."}
+            </p>
             <div className="heroActions">
               <button
                 className="primary"
@@ -540,12 +626,15 @@ function Shop({
           })}
         </div>
         <div className="grid">
-          {list.map((p) => (
+          {list.slice(0, limit * settings.page_size).map((p) => (
             <article key={p.id}>
               <Link to={"/product/" + p.id} className="productImage">
                 <img src={imageUrl(p.imageKey)} alt={p.name} />
               </Link>
-              <div className="category">{p.category}</div>
+              <div className="category">
+                {p.featured ? "★ Featured · " : ""}
+                {p.category}
+              </div>
               <div className="productTitle">
                 <h3>
                   <Link to={"/product/" + p.id}>{p.name}</Link>
@@ -553,24 +642,35 @@ function Shop({
                 <strong>{money(p.price)}</strong>
               </div>
               <p>{p.description}</p>
-              <button
-                className="add"
-                disabled={(cart[p.id] || 0) >= Math.min(p.stock, 99)}
-                onClick={() => {
-                  change(p.id, (cart[p.id] || 0) + 1);
-                  notify(p.name + " added to your bag.");
-                }}
-              >
-                {!p.stock
-                  ? "Sold out"
-                  : (cart[p.id] || 0) >= Math.min(99, p.stock)
-                    ? "Limit reached"
-                    : "Add to bag"}{" "}
-                <span aria-hidden="true">＋</span>
-              </button>
+              {p.grouped ? (
+                <Link className="add" to={"/product/" + p.id}>
+                  Choose options
+                </Link>
+              ) : (
+                <button
+                  className="add"
+                  disabled={(cart[p.id] || 0) >= Math.min(p.stock, 99)}
+                  onClick={() => {
+                    change(p.id, (cart[p.id] || 0) + 1);
+                    notify(p.name + " added to your bag.");
+                  }}
+                >
+                  {!p.stock
+                    ? "Sold out"
+                    : (cart[p.id] || 0) >= Math.min(99, p.stock)
+                      ? "Limit reached"
+                      : "Add to bag"}{" "}
+                  <span aria-hidden="true">＋</span>
+                </button>
+              )}
             </article>
           ))}
         </div>
+        {list.length > limit * settings.page_size && (
+          <button className="secondary mt-3" onClick={() => more(limit + 1)}>
+            Show more
+          </button>
+        )}
         {!list.length && <p>No products match your search.</p>}
       </section>
     </>
@@ -590,7 +690,9 @@ function Cart({ products, cart, change, user, working, checkout }) {
                 <img src={imageUrl(p.imageKey)} alt="" />
                 <div className="grow">
                   <h3>{p.name}</h3>
-                  <small>{money(p.price)} each</small>
+                  <small>
+                    {p.combination} {money(p.price)} each
+                  </small>
                 </div>
                 <div className="step">
                   <button

@@ -141,7 +141,9 @@ export function OrderHistory({ user }) {
           orders.map((o) => (
             <Link className="orderrow" key={o.id} to={"/orders/" + o.id}>
               <strong>Order #{o.id}</strong>
-              <span>{statuses[o.status]}</span>
+              <span>
+                {statuses[o.status]} · {o.fulfillment}
+              </span>
               <b>{money(o.total)} →</b>
             </Link>
           ))
@@ -195,12 +197,14 @@ export function OrderDetail({ user, refresh }) {
       <ErrorBox error={error} />
       {receipt ? (
         <div className="panel">
-          <p className="state">{statuses[receipt.order.status]}</p>
+          <p className="state">
+            {statuses[receipt.order.status]}</p><p>{receipt.order.fulfillment}
+          </p>
           {receipt.items.map((l) => (
             <div className="orderrow" key={l.productId}>
               <img className="thumb" alt="" src={imageUrl(l.imageKey)} />
               <span>
-                {l.quantity} × {l.name}
+                {l.quantity} × {l.name} {l.choice}
               </span>
               <b>{money(l.price * l.quantity)}</b>
             </div>
@@ -209,7 +213,8 @@ export function OrderDetail({ user, refresh }) {
             <strong>Total</strong>
             <strong>{money(receipt.order.total)}</strong>
           </div>
-          {receipt.order.status === "PAID" ? (
+          {receipt.order.status === "PAID" ||
+          receipt.order.fulfillment === "CANCELLED" ? (
             <Link to="/">Continue shopping →</Link>
           ) : (
             <div className="pay">
