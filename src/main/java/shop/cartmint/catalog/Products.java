@@ -10,6 +10,10 @@ public interface Products extends JpaRepository<Product, Long>, JpaSpecification
 
   java.util.List<Product> findByParentIdIn(java.util.Collection<Long> ids);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select p from Product p where p.parentId=:id order by p.id")
+  java.util.List<Product> lockChildren(@Param("id") long id);
+
   java.util.List<Product> findByCategoryId(Long id);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

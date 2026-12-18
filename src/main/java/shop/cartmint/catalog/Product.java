@@ -41,6 +41,12 @@ public class Product {
     if (sku == null) sku = "CM-" + java.util.UUID.randomUUID();
   }
 
+  @org.hibernate.annotations.Formula(
+      "(case when grouped then coalesce((select sum(v.stock) from products v where v.parent_id=id"
+          + " and v.enabled=true),0) else stock end)")
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public Long availableUnits;
+
   public int stock;
   @Version public long version;
 }

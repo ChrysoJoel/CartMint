@@ -40,7 +40,9 @@ class ProductSearch {
     var order =
         Sort.by(
                 desc ? Sort.Direction.DESC : Sort.Direction.ASC,
-                Set.of("price", "stock", "name", "id", "sku").contains(sort) ? sort : "id")
+                Set.of("price", "stock", "name", "id", "sku").contains(sort)
+                    ? (sort.equals("stock") ? "availableUnits" : sort)
+                    : "id")
             .and(Sort.by("id"));
     var result =
         products.findAll(
@@ -59,8 +61,8 @@ class ProductSearch {
                 filters.add(cb.equal(root.get("publication"), state));
               if (minPrice != null) filters.add(cb.ge(root.get("price"), minPrice));
               if (maxPrice != null) filters.add(cb.le(root.get("price"), maxPrice));
-              if (minStock != null) filters.add(cb.ge(root.get("stock"), minStock));
-              if (maxStock != null) filters.add(cb.le(root.get("stock"), maxStock));
+              if (minStock != null) filters.add(cb.ge(root.get("availableUnits"), minStock));
+              if (maxStock != null) filters.add(cb.le(root.get("availableUnits"), maxStock));
               return cb.and(filters.toArray(Predicate[]::new));
             },
             PageRequest.of(Math.max(0, page), Math.clamp(size, 1, 100), order));

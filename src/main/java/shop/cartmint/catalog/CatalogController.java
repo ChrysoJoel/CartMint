@@ -120,7 +120,9 @@ public class CatalogController {
             == 0) throw Category.invalid("Unknown brand.");
     var old = creating ? null : summary(p);
     int before = p.stock;
-    var previous = creating ? List.<Product>of() : products.findByParentIdOrderById(p.id);
+    var previous = creating ? List.<Product>of() : products.lockChildren(p.id);
+    var children = new HashMap<Long, Product>();
+    previous.forEach(v -> children.put(v.id, v));
     var keys = new HashSet<String>();
     var ids = new HashSet<Long>();
     c.check(e.specs);
@@ -172,7 +174,7 @@ public class CatalogController {
       if (v.id == null) child = new Product();
       else {
         if (!ids.add(v.id)) throw Category.invalid("Repeated variant");
-        child = products.lock(v.id).orElseThrow(CategoryController::conflict);
+        child = Optional.ofNullable(children.get(v.id)).orElseThrow(CategoryController::conflict);
         if (!p.id.equals(child.parentId) || !Objects.equals(v.version, child.version))
           throw CategoryController.conflict();
         if (!label.equals(child.combination))
@@ -198,7 +200,7 @@ public class CatalogController {
       child.enabled = v.enabled;
       child.imageKey = v.imageKey;
       child.threshold = v.threshold == null ? p.threshold : v.threshold;
-      products.saveAndFlush(child);
+      if (child.id == null) products.save(child);
       recordStock(child, was, prior == null ? "Initial variant" : reason);
       if (!Objects.equals(prior, summary(child)))
         audit.log("Variant", "Product " + child.id, prior, summary(child), null);
