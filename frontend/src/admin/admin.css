@@ -673,3 +673,64 @@
     white-space: normal;
   }
 }
+.console aside button:not([aria-current]) {
+  background: transparent;
+  border: none;
+  justify-content: flex-start;
+}
+.console aside button[aria-current] {
+  border: 0;
+}
+.console aside button:not([aria-current]):hover:not(:disabled) {
+  background: #20423e;
+  color: white;
+}
+.console aside button:focus-visible {
+  outline-color: #95f7ce;
+}
+.console .tag.Available {
+  background: var(--pale);
+}
+.console .tag[class*="left"] {
+  background: #fff0d3;
+  color: #8a5105;
+}
+.console .manager .inventoryRow {
+  justify-content: flex-start;
+}
+.console .manager .inventoryRow small {
+  overflow-wrap: anywhere;
+}
+.console .toastmsg {
+  overflow-wrap: anywhere;
+}
+.console .topbar input:focus-visible {
+  outline-offset: -2px;
+}
+.console .assets .bar {
+  margin: 10px 0 0;
+}
+.console .adminGrid > .panel:first-child {
+  align-content: start;
+}
+.console .bar .check {
+  display: flex;
+}
+.console .skeleton {
+  background:
+    linear-gradient(var(--line), var(--line)) 20px 65px/50% 15px no-repeat,
+    linear-gradient(var(--line), var(--line)) 20px 105px/80% 15px no-repeat,
+    linear-gradient(var(--line), var(--line)) 20px 145px/66% 15px no-repeat,
+    var(--paper);
+}
+.console .console-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  padding: 12px 0;
+}
+@media (max-width: 900px) {
+  .console.compact aside button {
+    min-height: 40px;
+  }
+}

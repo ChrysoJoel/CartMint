@@ -13,12 +13,8 @@ class StockTest {
     var products = mock(Products.class);
     var log = mock(org.springframework.jdbc.core.JdbcTemplate.class);
     var db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
-    when(db.queryForObject(anyString(),eq(Long.class))).thenReturn(1L);
-    var service =
-        new StockService(
-            products,
-            new CatalogTree(null,db),
-            new Activity(log));
+    when(db.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
+    var service = new StockService(products, new CatalogTree(null, db), new Activity(log));
     var p = new Product();
     p.stock = 1;
     when(products.lock(1L)).thenReturn(Optional.of(p));
