@@ -46,6 +46,11 @@ export function Gallery({
     const batch = Array.from(files);
     if (!batch.length) return;
     run(async () => {
+      if (!single && index == null && items.length + batch.length > 20) {
+        throw {
+          response: { data: { detail: "Choose up to 20 images per product." } },
+        };
+      }
       const next = [...items];
       let key = primary;
       for (const file of batch) {
@@ -84,7 +89,10 @@ export function Gallery({
         }}
       >
         <strong>{label}</strong>
-        <small>Drop here or choose files · JPG, PNG, WebP · 8 MiB each</small>
+        <small>
+          Drop here or choose files · JPG, PNG, WebP · 8 MiB each
+          {single ? "" : " · Up to 20"}
+        </small>
         <input
           aria-label={label}
           type="file"

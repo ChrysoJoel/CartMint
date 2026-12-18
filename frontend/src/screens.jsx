@@ -150,7 +150,7 @@ export function OrderHistory({ user }) {
     </div>
   );
 }
-export function OrderDetail({ user, refresh, products }) {
+export function OrderDetail({ user, refresh }) {
   const { id } = useParams(),
     [receipt, setReceipt] = useState(null),
     [error, setError] = useState(""),
@@ -198,15 +198,7 @@ export function OrderDetail({ user, refresh, products }) {
           <p className="state">{statuses[receipt.order.status]}</p>
           {receipt.items.map((l) => (
             <div className="orderrow" key={l.productId}>
-              {products?.find((p) => p.id === l.productId) && (
-                <img
-                  className="thumb"
-                  alt=""
-                  src={imageUrl(
-                    products.find((p) => p.id === l.productId).imageKey,
-                  )}
-                />
-              )}
+              <img className="thumb" alt="" src={imageUrl(l.imageKey)} />
               <span>
                 {l.quantity} × {l.name}
               </span>

@@ -36,14 +36,23 @@ test("publish a nested collection and persist the gallery", async ({
     await click("Categories");
     await label("Name").fill(parent);
     await label("featured").check();
-    await label("Category image").setInputFiles(file("lamp"));
+    const transfer = await page.evaluateHandle(async () => {
+      const drop = new DataTransfer();
+      const blob = await (await fetch("/products/lamp.webp")).blob();
+      drop.items.add(new File([blob], "cover.webp", { type: "image/webp" }));
+      return drop;
+    });
+    await page
+      .locator(".drop")
+      .first()
+      .dispatchEvent("drop", { dataTransfer: transfer });
     await expect(page.locator(".upload img")).toHaveCount(1);
     await save("category", "Category saved.");
     await label("Name").fill(child);
     await label("Parent category").selectOption({ label: parent });
     await click("Add attribute");
     await label("Attribute name").fill("Power");
-    await page.getByRole("combobox",{name:"Type"}).selectOption("number");
+    await page.getByRole("combobox", { name: "Type" }).selectOption("number");
     await label("Unit").fill("W");
     await label("required").check();
     await label("filterable").check();
@@ -59,7 +68,7 @@ test("publish a nested collection and persist the gallery", async ({
     await label("Price (₹)").fill("1490");
     await label("Stock").fill("12");
     await label("Product images").setInputFiles(
-      ["cup", "lamp", "tote"].map(file),
+      ["collection", "lamp", "tote"].map(file),
     );
     await expect(page.locator(".upload img")).toHaveCount(3);
     await button("Set primary").first().click();
@@ -70,6 +79,13 @@ test("publish a nested collection and persist the gallery", async ({
     await label("Replace image 2").setInputFiles(file("lamp"));
     await expect(page.locator("fieldset")).toBeEnabled();
     await button("Remove").last().click();
+    await expect(page.locator(".upload img")).toHaveCount(2);
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+    }
     await shot("inventory");
     await save("product", "Inventory saved.");
     await click("Sign out");
@@ -104,5 +120,9 @@ test("publish a nested collection and persist the gallery", async ({
   await click("Add to bag");
   await page.getByRole("link", { name: "Bag 1" }).click();
   await expect(page.locator(".cartline img")).toHaveAttribute("src", primary);
+  await click("Continue to checkout");
+  await click("Try demo");
+  await click("Create order");
+  await expect(page.locator(".orderrow img")).toHaveAttribute("src", primary);
   expect(errors).toEqual([]);
 });

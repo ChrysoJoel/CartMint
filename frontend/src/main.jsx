@@ -188,13 +188,7 @@ function App() {
             <Route path="/orders" element={<OrderHistory user={user} />} />
             <Route
               path="/orders/:id"
-              element={
-                <OrderDetail
-                  products={products}
-                  user={user}
-                  refresh={refresh}
-                />
-              }
+              element={<OrderDetail user={user} refresh={refresh} />}
             />
             <Route
               path="/admin"
@@ -251,6 +245,13 @@ function Shop({
   function belongs(p, key) {
     return paths.get(p.categoryId)?.some((c) => c.id === key);
   }
+  const stats = new Map();
+  for (const p of products)
+    for (const node of paths.get(p.categoryId) || []) {
+      const entry = stats.get(node.id) || { count: 0, image: p.imageKey };
+      entry.count++;
+      stats.set(node.id, entry);
+    }
   const term = query.trim().toLowerCase();
   const matches = (p) =>
     p.name.toLowerCase().includes(term) ||
@@ -407,7 +408,13 @@ function Shop({
       )}
       <section id="collection">
         <div className="sectionTop">
-          <h2>The collection</h2>
+          <h2>
+            {active
+              ? scope.length +
+                " " +
+                (scope.length === 1 ? "product" : "products")
+              : "The collection"}
+          </h2>
           <input
             aria-label="Search products"
             type="search"
@@ -499,8 +506,8 @@ function Shop({
         </div>
         <div className="tiles">
           {cards.map((c) => {
-            const sample = products.filter((p) => belongs(p, c.id));
-            const key = c.image || sample[0]?.imageKey;
+            const sample = stats.get(c.id);
+            const key = c.image || sample?.image;
             return (
               <Link
                 key={c.id}
@@ -522,7 +529,8 @@ function Shop({
               >
                 <small>
                   {c.featured ? "★ Featured · " : ""}
-                  {sample.length} products
+                  {sample?.count || 0}{" "}
+                  {sample?.count === 1 ? "product" : "products"}
                 </small>
                 <span>
                   {c.icon && <img alt="" src={imageUrl(c.icon)} />} {c.name} ↗

@@ -686,3 +686,15 @@ footer span {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (max-width: 500px) {
+  .sectionTop {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .sectionTop input {
+    width: 100%;
+  }
+  .filters select {
+    min-width: 0;
+  }
+}

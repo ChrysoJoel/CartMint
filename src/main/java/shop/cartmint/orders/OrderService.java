@@ -29,7 +29,8 @@ public class OrderService {
     FAIL
   }
 
-  public record Line(long productId, String name, BigDecimal price, int quantity) {}
+  public record Line(
+      long productId, String name, BigDecimal price, int quantity, String imageKey) {}
 
   public record Summary(long id, String status, BigDecimal total, Instant createdAt) {}
 
@@ -83,7 +84,7 @@ public class OrderService {
       if (p.categoryId != null && !visible.contains(p.categoryId))
         throw conflict("Product unavailable");
       if (p.stock < item.getValue()) throw conflict(p.name + " has insufficient stock");
-      lines.add(new Line(p.id, p.name, p.price, item.getValue()));
+      lines.add(new Line(p.id, p.name, p.price, item.getValue(), p.imageKey));
     }
     BigDecimal total = total(lines);
     var keys = new GeneratedKeyHolder();
@@ -163,11 +164,17 @@ public class OrderService {
 
   private List<Line> lines(long id) {
     return db.sql(
-            "SELECT product_id,name,price,quantity FROM order_items WHERE order_id=? ORDER BY"
-                + " product_id")
+            "SELECT i.product_id,i.name,i.price,i.quantity,p.image_key FROM order_items i JOIN"
+                + " products p ON p.id=i.product_id WHERE i.order_id=? ORDER BY product_id")
         .param(id)
         .query(
-            (rs, n) -> new Line(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4)))
+            (rs, n) ->
+                new Line(
+                    rs.getLong(1),
+                    rs.getString(2),
+                    rs.getBigDecimal(3),
+                    rs.getInt(4),
+                    rs.getString(5)))
         .list();
   }
 
