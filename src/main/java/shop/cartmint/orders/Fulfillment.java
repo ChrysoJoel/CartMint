@@ -38,6 +38,7 @@ public class Fulfillment {
     var row =
         db.queryForList("SELECT fulfillment,status FROM shop_orders WHERE id=? FOR UPDATE", id);
     if (row.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order unavailable");
+    if(db.queryForObject("SELECT held_until IS NOT NULL FROM shop_orders WHERE id=?",Boolean.class,id))throw new ResponseStatusException(HttpStatus.CONFLICT,"Wait for payment reservation expiry");
     String prior = (String) row.getFirst().get("fulfillment");
     if (!prior.equals(expected) || !NEXT.getOrDefault(prior, List.of()).contains(next))
       throw new ResponseStatusException(

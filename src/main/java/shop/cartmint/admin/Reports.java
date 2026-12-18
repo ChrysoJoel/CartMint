@@ -35,16 +35,28 @@ public class Reports {
     var data =
         db.queryForMap(
             "SELECT COUNT(*) AS orders_count,COUNT(CASE WHEN fulfillment='PENDING' THEN 1 END) AS"
-                + " pending,COALESCE(SUM(CASE WHEN status='PAID' THEN total END),0) AS"
-                + " revenue,COALESCE(AVG(CASE WHEN status='PAID' THEN total END),0) AS"
+                + " pending,COALESCE(SUM(CASE WHEN status='PAID' THEN total-refunded END),0) AS"
+                + " revenue,COALESCE(AVG(CASE WHEN status='PAID' THEN total-refunded END),0) AS"
                 + " average_value FROM shop_orders"
                 + range,
             span);
+    data.put("breakdown",db.queryForList("""
+        SELECT mode_name,
+        SUM(CASE WHEN status='PAID' THEN total+discount ELSE 0 END) AS gross,
+        SUM(CASE WHEN status='PAID' THEN discount ELSE 0 END) AS discounts,
+        SUM(refunded) AS refunds,
+        SUM(CASE WHEN status='PAID' THEN total-refunded ELSE 0 END) AS net,
+        COUNT(CASE WHEN fulfillment='CANCELLED' THEN 1 END) AS cancelled,
+        COUNT(CASE WHEN fulfillment='RETURNED' THEN 1 END) AS returned,
+        COUNT(CASE WHEN status='PENDING' AND fulfillment='PENDING' THEN 1 END) AS pending,
+        COUNT(CASE WHEN status='PAYMENT_FAILED' THEN 1 END) AS failed
+        FROM shop_orders
+        """+range+" GROUP BY mode_name",span));
     data.put(
         "daily",
         db.queryForList(
             "SELECT CAST(created_at AS DATE) AS sale_day,COUNT(*) AS orders_count,SUM(CASE WHEN"
-                + " status='PAID' THEN total ELSE 0 END) AS revenue FROM shop_orders"
+                + " status='PAID' THEN total-refunded ELSE 0 END) AS revenue FROM shop_orders"
                 + range
                 + " GROUP BY CAST(created_at AS DATE) ORDER BY sale_day",
             span));
