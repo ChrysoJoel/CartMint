@@ -16,6 +16,8 @@ public class Product {
   public String imageKey;
 
   public Long categoryId;
+  public String modelId;
+  @Convert(converter = Studio.Column.class) public Studio studio;
 
   @Convert(converter = JsonColumn.Gallery.class)
   public java.util.List<String> gallery;

@@ -31,6 +31,12 @@ class StoreController {
         db.queryForList(
             "SELECT id,name,logo,description FROM brands WHERE visible=true AND archived=false"
                 + " ORDER BY name"));
+    settings.put("popular",db.queryForList("""
+        SELECT coalesce(p.parent_id,p.id) FROM order_items i
+        JOIN shop_orders o ON o.id=i.order_id JOIN products p ON p.id=i.product_id
+        WHERE o.status='PAID' AND o.fulfillment NOT IN ('RETURNED','CANCELLED')
+        GROUP BY coalesce(p.parent_id,p.id) ORDER BY sum(i.quantity) DESC,coalesce(p.parent_id,p.id)
+        """, Long.class));
     return settings;
   }
 

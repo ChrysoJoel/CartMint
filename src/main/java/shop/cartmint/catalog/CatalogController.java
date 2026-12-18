@@ -26,7 +26,10 @@ public class CatalogController {
     this.media = media;
   }
 
+  @org.springframework.beans.factory.annotation.Autowired private ModelLibrary models;
+
   public record Edit(
+      @Valid Studio studio, @Size(max=36) String modelId,
       @NotBlank @Size(max = 120) String name,
       @NotNull Long categoryId,
       @NotBlank @Size(max = 500) String description,
@@ -53,6 +56,7 @@ public class CatalogController {
       @Size(max = 100) List<@NotNull @Valid Choice> variants) {}
 
   public record Choice(
+      @Valid Studio studio, @Size(max=36) String modelId,
       Long id,
       Long version,
       @NotBlank @Size(max = 180) String combination,
@@ -162,6 +166,7 @@ public class CatalogController {
     p.stock = e.stock;
     p.imageKey = e.imageKey;
     p.gallery = e.gallery;
+    models.assign(p,e.modelId,e.studio,p.gallery);
     products.saveAndFlush(p);
     String reason = creating ? "Initial inventory" : e.reason;
     recordStock(p, before, reason);
@@ -184,6 +189,7 @@ public class CatalogController {
       int was = child.stock;
       if (!p.gallery.contains(v.imageKey))
         throw Category.invalid("Choose a gallery image for each variant.");
+      models.assign(child,v.modelId,v.studio,p.gallery);
       child.name = p.name;
       child.parentId = p.id;
       child.combination = label;
