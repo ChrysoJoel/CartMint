@@ -1,0 +1,27 @@
+# CartMint 2.0
+
+| Phase | Scope and exit check |
+| --- | --- |
+| 0 — Project audit | Reconcile upstream, inventory storage and security boundaries, run baseline suites. |
+| 1 — Product image management | Secure uploads, optimize, persist, reorder, replace and reclaim images. Verify gallery, bag and receipt. |
+| 1.1 — Dynamic category management | Migrate legacy labels, manage nested catalogs and attributes, test discovery and restart on disposable data. |
+| 2 — Advanced admin dashboard | After approval, add inventory alerts, order operations and audited changes. |
+| 3 — Premium storefront redesign | Prototype accessible discovery and checkout, measure conversion and web performance. |
+| 4 — Interactive 3D product experience | Optional optimized models with still-image and reduced-motion fallbacks. |
+| 5 — Backend and database optimization | Profile queries, paginate discovery, index facets, load-test catalog writes and checkout. |
+| 6 — Payments and business features | Verify signed payment callbacks, refunds, tax and fulfillment in a sandbox. |
+| 7 — Testing and production readiness | Rehearse restore, security, accessibility, observability and controlled rollout. |
+
+## Audit
+
+Local main c074c8d was clean. Upstream e8deca2 adds isolated CI, readiness and opt-in Sentry.
+The Java 21 baseline passed 13 Maven tests against disposable MySQL 9.1 and 13 Vitest tests plus Vite build.
+The initial pre-sync Testcontainers attempt lacked a running Docker engine.
+
+The React hash router downloads the entire catalog. Product writes use JPA versions and row locks.
+Orders use JdbcClient in the same transactions with immutable name and price snapshots.
+Spring Security protects /api/admin/** and enforces session CSRF. Keep those boundaries.
+The existing schema, driver and Flyway scripts only target MySQL. There is no PostgreSQL migration
+history in this checkout. Verify any deployed schema separately before rollout.
+Six bundled images, free-text categories and a non-root container with no media volume constrain expansion.
+Keep legacy keys and labels for compatibility. Avoid changing the checkout and monitoring contracts.
