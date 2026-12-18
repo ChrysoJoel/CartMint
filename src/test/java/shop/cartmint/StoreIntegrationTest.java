@@ -435,6 +435,8 @@ class StoreIntegrationTest {
             "orders",
             "brands",
             "catalog",
+            "stock",
+            "catalog?sort=stock&minStock=1",
             "reports?from=2020-01-01&to=2020-01-02",
             "media",
             "activity")) {
@@ -521,5 +523,43 @@ class StoreIntegrationTest {
         };
     assertThat(race(adjust, adjust)).containsExactlyInAnyOrder("ok", "stale");
     assertThat(stock(product)).isEqualTo(3);
+  }
+
+  @Test
+  void libraryRejectsReferencedDeletionAndAllowsUnusedRemoval() throws Exception {
+    var admin = user(buyer).roles("ADMIN");
+    var file =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file",
+            "studio.webp",
+            "image/webp",
+            java.nio.file.Files.readAllBytes(
+                java.nio.file.Path.of("frontend/public/products/cup.webp")));
+    var res =
+        http.perform(multipart("/api/admin/library").file(file).with(admin).with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn();
+    String key = json.readTree(res.getResponse().getContentAsString()).get("id").asText();
+    product.gallery = List.of("cup", key);
+    products.saveAndFlush(product);
+    http.perform(delete("/api/admin/media/" + key).with(admin).with(csrf()))
+        .andExpect(status().isBadRequest());
+    product = products.findById(product.id).orElseThrow();
+    product.gallery = List.of("cup");
+    products.saveAndFlush(product);
+    http.perform(delete("/api/admin/media/" + key).with(admin).with(csrf()))
+        .andExpect(status().isOk());
+    http.perform(get("/api/media/" + key)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void cancellingPaidOrderRestocksOnce() {
+    long id = orders.checkout(buyer, cart(product, 3)).order().id();
+    orders.pay(buyer, id, Outcome.SUCCESS);
+    assertThat(stock(product)).isEqualTo(1);
+    fulfillment.advance(id, "CONFIRMED", "CANCELLED");
+    assertThatThrownBy(() -> fulfillment.advance(id, "CONFIRMED", "CANCELLED"))
+        .isInstanceOf(ResponseStatusException.class);
+    assertThat(stock(product)).isEqualTo(4);
   }
 }
