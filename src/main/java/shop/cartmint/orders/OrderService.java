@@ -27,6 +27,7 @@ public class OrderService {
     public Checkout(UUID key,List<ItemRequest> items){this(key,items,null,null);}
   }
   @org.springframework.beans.factory.annotation.Autowired Coupons coupons;
+  @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.JdbcTemplate sql;
   @org.springframework.beans.factory.annotation.Value("${PAYMENT_MODE:DEMO}") String mode;
 
   public enum Outcome {
@@ -45,7 +46,7 @@ public class OrderService {
       String category) {}
 
   public record Summary(
-      long id, String status, BigDecimal total, Instant createdAt, String fulfillment) {}
+      long id, String status, BigDecimal total, Instant createdAt, String fulfillment,String mode) {}
 
   public record Receipt(Summary order, List<Line> items) {}
 
@@ -134,7 +135,7 @@ public class OrderService {
         .params(owner, key, signature, total)
         .update(keys, "id");
     long id = Objects.requireNonNull(keys.getKey()).longValue();
-    coupons.db.update("UPDATE shop_orders SET delivery=?,coupon=?,discount=?,mode_name=? WHERE id=?",address,discount.signum()==0?null:request.coupon(),discount,mode,id);
+    sql.update("UPDATE shop_orders SET delivery=?,coupon=?,discount=?,mode_name=? WHERE id=?",address,discount.signum()==0?null:request.coupon(),discount,mode,id);
     for (Line l : lines)
       db.sql(
               "INSERT INTO"
@@ -173,7 +174,7 @@ public class OrderService {
             .query(String.class)
             .optional()
             .orElseThrow(() -> missing("Order"));
-    if(!"DEMO".equals(coupons.db.queryForObject("SELECT mode_name FROM shop_orders WHERE id=?",String.class,id)))throw conflict("Use test checkout");
+    if(!"DEMO".equals(sql.queryForObject("SELECT mode_name FROM shop_orders WHERE id=?",String.class,id)))throw conflict("Use test checkout");
     if (status.equals("PAID")) return receipt(email, id);
     if (!db.sql("SELECT fulfillment FROM shop_orders WHERE id=?")
         .param(id)
@@ -197,14 +198,14 @@ public class OrderService {
     db.sql("UPDATE shop_orders SET status=?,fulfillment=? WHERE id=?")
         .params(next, next.equals("PAID") ? "CONFIRMED" : "PENDING", id)
         .update();
-    coupons.db.update("INSERT INTO payment_events(id,order_id,kind) VALUES(?,?,?)",UUID.randomUUID().toString(),id,"DEMO_"+next);
-    if(next.equals("PAID"))coupons.db.update("UPDATE shop_orders SET paid_at=CURRENT_TIMESTAMP WHERE id=?",id);
+    sql.update("INSERT INTO payment_events(id,order_id,kind) VALUES(?,?,?)",UUID.randomUUID().toString(),id,"DEMO_"+next);
+    if(next.equals("PAID"))sql.update("UPDATE shop_orders SET paid_at=CURRENT_TIMESTAMP WHERE id=?",id);
     activity.log("Simulated payment", "Order " + id, status, next, null);
     return receipt(email, id);
   }
 
   private static final String OWNED =
-      "SELECT o.id,o.status,o.total,o.created_at,o.fulfillment FROM shop_orders o JOIN accounts a"
+      "SELECT o.id,o.status,o.total,o.created_at,o.fulfillment,o.mode_name FROM shop_orders o JOIN accounts a"
           + " ON a.id=o.account_id WHERE a.email=?";
 
   @Transactional(readOnly = true)
@@ -229,7 +230,7 @@ public class OrderService {
         rs.getString("status"),
         rs.getBigDecimal("total"),
         rs.getTimestamp("created_at").toInstant(),
-        rs.getString("fulfillment"));
+        rs.getString("fulfillment"),rs.getString("mode_name"));
   }
 
   private List<Line> lines(long id) {
