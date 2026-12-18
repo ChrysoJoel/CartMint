@@ -26,6 +26,10 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.01}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+      PAYMENT_MODE: ${PAYMENT_MODE:-DEMO}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       DB_URL: jdbc:mysql://db:3306/cartmint?allowPublicKeyRetrieval=true&sslMode=DISABLED
       DB_USER: cartmint
       DB_PASSWORD: ${DB_PASSWORD:-cartmint-local}

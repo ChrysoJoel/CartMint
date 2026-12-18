@@ -75,7 +75,7 @@ export function Overview({ go, analytics, revision }) {
     <>
       <div className="bar">
         <span className="eyeline">
-          Simulated payments · Orders placed in UTC
+          Demo and test only · Orders placed in UTC
         </span>
         <select
           aria-label="Period"
@@ -115,14 +115,17 @@ export function Overview({ go, analytics, revision }) {
       </div>
       {loading || (
         <>
+          {d.breakdown?.map((b) => (
+            <section key={b.mode_name}>
+              <b>{b.mode_name}</b> · Gross {money(b.gross)} · Discounts{" "}
+              {money(b.discounts)} · Refunds {money(b.refunds)} · Net{" "}
+              {money(b.net)} · Cancelled {b.cancelled} · Returned {b.returned} ·
+              Pending {b.pending} · Failed {b.failed}
+            </section>
+          ))}
           <div className="kpis">
             {[
-              [
-                IndianRupee,
-                "Paid revenue",
-                money(d.revenue),
-                "Paid orders only",
-              ],
+              [IndianRupee, "Net sales", money(d.revenue), "Paid orders only"],
               [ShoppingBag, "Orders", d.orders_count, d.pending + " pending"],
               [
                 Users,

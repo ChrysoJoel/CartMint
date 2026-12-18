@@ -1,4 +1,5 @@
-import {StudioEditor} from "../Studio"
+import { Business } from "../Commerce";
+import { StudioEditor } from "../Studio";
 import React, { useState } from "react";
 import { api, money, imageUrl } from "../store";
 import {
@@ -57,7 +58,7 @@ function Order({ id, back, run, revision }) {
         {d.email} · {date(d.created_at)}
       </p>
       <div className="bar">
-        Simulated payment <Badge value={d.status} /> Fulfillment{" "}
+        Payment <Badge value={d.status} /> Fulfillment{" "}
         <Badge value={d.fulfillment} />
       </div>
       <Table
@@ -71,6 +72,7 @@ function Order({ id, back, run, revision }) {
         ])}
       />
       <h2>Total {money(d.total)}</h2>
+      <Business admin id={id} />
       <div className="bar">
         {transitions[d.fulfillment]?.map((next) => (
           <button
@@ -440,7 +442,7 @@ export function Assets({ revision, run, initial = "" }) {
   );
   return (
     <section>
-      <StudioEditor/>
+      <StudioEditor />
       <div className="bar">
         <input
           placeholder="Search file or product"

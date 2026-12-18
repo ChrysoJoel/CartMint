@@ -563,4 +563,31 @@ class StoreIntegrationTest {
         .isInstanceOf(ResponseStatusException.class);
     assertThat(stock(product)).isEqualTo(4);
   }
+ @Test void discoverAndWish()throws Exception{
+ http.perform(get("/api/discover?q=Test&size=1&min=1&sort=low")).andExpect(status().isOk()).andExpect(jsonPath("$.ids.length()").value(1));
+ for(int i=0;i<2;i++)http.perform(put("/api/wishlist").with(user(buyer)).with(csrf()).contentType("application/json").content("["+product.id+"]")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+ http.perform(get("/api/wishlist").with(user(account()))).andExpect(jsonPath("$.length()").value(0));
+ }
+ @Test void couponInvoiceReviewAndRefund(@Autowired org.springframework.jdbc.core.JdbcTemplate db)throws Exception{
+ String code="TEST"+System.nanoTime();
+ db.update("INSERT INTO coupons VALUES(?,true,10,1,5,'2020-01-01','2099-01-01',1,1,NULL,NULL,true)",code);
+ var c=new Checkout(UUID.randomUUID(),cart(product,1).items(),code,null);
+ var receipt=orders.checkout(buyer,c);long id=receipt.order().id();
+ assertThat(receipt.order().total()).isEqualByComparingTo("17.95");
+ orders.pay(buyer,id,Outcome.SUCCESS);
+ assertThatThrownBy(()->orders.checkout(buyer,new Checkout(UUID.randomUUID(),c.items(),code,null))).isInstanceOf(ResponseStatusException.class);
+ http.perform(get("/api/orders/"+id+"/invoice").with(user(buyer))).andExpect(status().isOk()).andExpect(content().contentType("application/pdf"));
+ http.perform(get("/api/orders/"+id+"/invoice").with(user(account()))).andExpect(status().is4xxClientError());
+ http.perform(put("/api/reviews/"+product.id).with(user(buyer)).with(csrf()).contentType("application/json").content("{\"stars\":5,\"body\":\"Fixture\"}")).andExpect(status().isOk());
+ String refund="{\"amount\":5,\"key\":\""+UUID.randomUUID()+"\"}";
+ for(int i=0;i<2;i++)http.perform(post("/api/admin/orders/"+id+"/refund").with(user(buyer).roles("ADMIN")).with(csrf()).contentType("application/json").content(refund)).andExpect(status().isOk());
+ assertThat(db.queryForObject("SELECT refunded FROM shop_orders WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("5");
+ }
+ @Test void addressIsolation()throws Exception{
+ http.perform(post("/api/addresses").with(user(buyer)).with(csrf()).contentType("application/json").content("""
+ {"recipient":"Fixture","phone":"9000000000","line1":"Example","city":"City","state":"State","pin":"600001"}
+ """)).andExpect(status().isOk());
+ http.perform(get("/api/addresses").with(user(account()))).andExpect(jsonPath("$.length()").value(0));
+ http.perform(post("/api/razorpay/webhook").header("X-Razorpay-Signature","invalid").content("{}")).andExpect(status().isBadRequest());
+ }
 }

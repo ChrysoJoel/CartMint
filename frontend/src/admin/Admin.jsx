@@ -1,3 +1,4 @@
+import { Promotions } from "../Commerce";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -37,6 +38,8 @@ const modules = [
   ["Media Library", Images],
   ["Analytics", ChartNoAxesCombined],
   ["Activity Logs", History],
+  ["Coupons", Settings],
+  ["Reviews", Settings],
   ["Settings", Settings],
 ];
 const slug = (t) => t.split(" ")[0].toLowerCase();
@@ -321,7 +324,9 @@ export function Admin({ refresh, settings, logout, user }) {
             )}
           </div>
           <fieldset disabled={busy}>
-            {["products", "categories"].includes(current) ? (
+            {["coupons", "reviews"].includes(current) ? (
+              <Promotions {...props} reviews={current === "reviews"} />
+            ) : ["products", "categories"].includes(current) ? (
               <Inventory {...props} section={current} />
             ) : current === "inventory" ? (
               <Stock {...props} />

@@ -1,3 +1,4 @@
+import { Business } from "./Commerce";
 import React, { useEffect, useState } from "react";
 import {
   Link,
@@ -198,7 +199,16 @@ export function OrderDetail({ user, refresh }) {
       {receipt ? (
         <div className="panel">
           <p className="state">{statuses[receipt.order.status]}</p>
-          <p>{receipt.order.fulfillment}</p>
+          <Business
+            id={id}
+            key={id + receipt.order.status}
+            refresh={() =>
+              api.get("/orders/" + id).then((r) => {
+                setReceipt(r.data);
+                refresh();
+              })
+            }
+          />
           {receipt.items.map((l) => (
             <div className="orderrow" key={l.productId}>
               <img className="thumb" alt="" src={imageUrl(l.imageKey)} />
@@ -213,7 +223,8 @@ export function OrderDetail({ user, refresh }) {
             <strong>{money(receipt.order.total)}</strong>
           </div>
           {receipt.order.status === "PAID" ||
-          receipt.order.fulfillment === "CANCELLED" ? (
+          receipt.order.fulfillment === "CANCELLED" ||
+          receipt.order.mode === "RAZORPAY_TEST" ? (
             <Link to="/">Continue shopping →</Link>
           ) : (
             <div className="pay">

@@ -1,3 +1,4 @@
+import { Addresses, CheckoutExtras, Reviews } from "./Commerce";
 import "./monitoring";
 import { pathOf } from "./tree";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -120,7 +121,7 @@ function App() {
     setUser(await session());
     setNotice("Your private demo session is ready.");
   }
-  async function checkout() {
+  async function checkout(extra = {}) {
     if (!user?.email) {
       navigate("/account?next=cart");
       return;
@@ -129,7 +130,7 @@ function App() {
       .filter(([id]) => products.some((p) => p.id === Number(id)))
       .map(([id, quantity]) => ({ productId: Number(id), quantity }))
       .sort((a, b) => a.productId - b.productId);
-    const signature = JSON.stringify([user.email, items]);
+    const signature = JSON.stringify([user.email, items, extra]);
     let saved = read("cm.checkout", null);
     if (saved?.signature !== signature) {
       saved = { signature, key: crypto.randomUUID() };
@@ -137,13 +138,15 @@ function App() {
     }
     const { data } = await api.post("/orders", {
       requestKey: saved.key,
+      ...extra,
       items,
     });
     setCart({});
     sessionStorage.removeItem("cm.checkout");
     navigate("/orders/" + data.order.id);
   }
-  if (working && location.pathname.startsWith("/admin")) return <p role="status">Signing out…</p>;
+  if (working && location.pathname.startsWith("/admin"))
+    return <p role="status">Signing out…</p>;
   if (ready && location.pathname.startsWith("/admin"))
     return user?.role === "ADMIN" ? (
       <Admin {...{ refresh, user, settings }} logout={() => action(logOut)} />
@@ -195,7 +198,7 @@ function App() {
               element={
                 <Cart
                   {...{ products, cart, change, user, working }}
-                  checkout={() => action(checkout)}
+                  checkout={(extra) => action(() => checkout(extra))}
                 />
               }
             />
@@ -205,6 +208,7 @@ function App() {
                 user?.email ? (
                   <div className="page narrow">
                     <h1>My profile</h1>
+                    <Addresses />
                     <div className="panel">
                       <p>{user.email}</p>
                       <Link to="/orders">Purchase history →</Link>
@@ -236,9 +240,9 @@ function App() {
         <Modal drawer close={() => bag(false)}>
           <Cart
             {...{ products, cart, change, user, working }}
-            checkout={() => {
+            checkout={(extra) => {
               bag(false);
-              action(checkout);
+              action(() => checkout(extra));
             }}
           />
           <Link to="/cart" onClick={() => bag(false)}>
@@ -306,11 +310,48 @@ function Shop({
   const [range, restrict] = useState({});
   const storageKey = "cm.wish." + (user?.email || "guest");
   const [wish, update] = useState(() => saved(storageKey));
+  useEffect(() => {
+    if (!user?.email) return;
+    let live = true;
+    const pending = [
+      ...new Set([...saved("cm.wish.guest"), ...saved(storageKey)]),
+    ];
+    const load = () =>
+      api
+        .get("/wishlist")
+        .then((r) => {
+          if (live) update(r.data);
+        })
+        .catch(() => {});
+    if (pending.length)
+      api
+        .put("/wishlist", pending)
+        .then((r) => {
+          localStorage.removeItem("cm.wish.guest");
+          localStorage.removeItem(storageKey);
+          if (live) update(r.data);
+        })
+        .catch(() => {});
+    else load();
+    window.addEventListener("focus", load);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", load);
+    };
+  }, [storageKey, user?.email]);
   function save(key) {
     const next = wish.includes(key)
       ? wish.filter((v) => v !== key)
       : [key, ...wish];
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    if (user?.email)
+      (wish.includes(key)
+        ? api.delete("/wishlist/" + key)
+        : api.put("/wishlist", [key])
+      ).catch(() => {
+        update(wish);
+        notify("Could not save wishlist");
+      });
+    else localStorage.setItem(storageKey, JSON.stringify(next));
     update(next);
   }
   const historyKey = "cm.recent." + (user?.email || "guest");
@@ -390,7 +431,7 @@ function Shop({
           : products;
   const scope = source.filter((p) => !active || belongs(p, active));
   const facets = current?.definitions?.filter((a) => a.filterable) || [];
-  const list = scope.filter(
+  let list = scope.filter(
     (p) =>
       matches(p) &&
       (!range.brand || p.brandId === range.brand) &&
@@ -411,6 +452,51 @@ function Shop({
           ? a.price - b.price
           : b.price - a.price,
     );
+  const [result, received] = useState(null);
+  const params56 = new URLSearchParams({
+    q: term,
+    sort: sort || (section === "new" ? "new" : ""),
+    size: settings.page_size,
+  });
+  if (active) params56.set("category", active);
+  for (const [k, v] of Object.entries(range)) if (v) params56.set(k, v);
+  for (const [k, v] of Object.entries(filters[active] || {}))
+    if (v) params56.set("attr." + k, v);
+  const url = ["best", "wishlist", "product"].includes(section)
+    ? null
+    : "/discover?" + params56;
+  useEffect(() => {
+    if (!url) return;
+    const c = new AbortController();
+    const timer = setTimeout(
+      () =>
+        api
+          .get(url + "&page=" + (limit - 1), { signal: c.signal })
+          .then(({ data }) =>
+            received((previous) => ({
+              url,
+              total: data.total,
+              ids: [
+                ...new Set([
+                  ...(limit > 1 && previous?.url === url ? previous.ids : []),
+                  ...data.ids,
+                ]),
+              ],
+            })),
+          )
+          .catch(() => {}),
+      120,
+    );
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
+  }, [url, limit]);
+  useEffect(() => {
+    more(1);
+  }, [url]);
+  const remote = url && result?.url === url;
+  if (remote) list = lookup(result.ids);
   const cards = categories
     .filter((c) =>
       term
@@ -591,6 +677,7 @@ function Shop({
             <small>{p.stock} available</small>
           </div>
         </div>
+        <Reviews id={parent.id} user={user} />
         <Rail
           {...{ wish, save }}
           title="Related products"
@@ -907,7 +994,7 @@ function Shop({
             </div>
           ))}
         </div>
-        {list.length > limit * settings.page_size && (
+        {(remote ? result.total : list.length) > limit * settings.page_size && (
           <button className="secondary mt-3" onClick={() => more(limit + 1)}>
             Show more
           </button>
@@ -995,9 +1082,17 @@ function Cart({ products, cart, change, user, working, checkout }) {
           <div className="summary">
             <h2>Subtotal {money(total)}</h2>
             <p>Stock is confirmed at payment.</p>
-            <button className="primary" disabled={working} onClick={checkout}>
-              {user?.email ? "Create order" : "Continue to checkout"}
-            </button>
+            {user?.email ? (
+              <CheckoutExtras {...{ list, cart, checkout, working }} />
+            ) : (
+              <button
+                className="primary"
+                disabled={working}
+                onClick={() => checkout()}
+              >
+                Continue to checkout
+              </button>
+            )}
           </div>
         </>
       ) : (
