@@ -79,7 +79,7 @@ test("publish a nested collection and persist the gallery", async ({
     await page.locator(".inventoryRow").filter({ hasText: title }).click();
     await button("Set primary").first().click();
     await label("Replace image 2").setInputFiles(file("lamp"));
-    await expect(page.locator("fieldset")).toBeEnabled();
+    await expect(page.locator("fieldset.manager")).toBeEnabled();
     await button("Remove").last().click();
     await expect(page.locator(".upload img")).toHaveCount(2);
     for (const width of [390, 768, 1440]) {
