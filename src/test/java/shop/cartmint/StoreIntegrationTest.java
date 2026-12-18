@@ -13,9 +13,9 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.core.env.Environment;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,6 +31,10 @@ import shop.cartmint.orders.OrderService.*;
 class StoreIntegrationTest {
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry properties) {
+    properties.add("MEDIA_DIR", () -> "target/test-media");
+    properties.add("CLOUDINARY_CLOUD_NAME", () -> "");
+    properties.add("CLOUDINARY_API_KEY", () -> "");
+    properties.add("CLOUDINARY_API_SECRET", () -> "");
     String url = System.getenv("TEST_DB_URL");
     if (url != null) {
       properties.add("spring.datasource.url", () -> url);
@@ -65,7 +69,8 @@ class StoreIntegrationTest {
 
   @Test
   void readinessIsPublicAndChecksTheMigratedCatalog() throws Exception {
-    http.perform(get("/api/health")).andExpect(status().isOk())
+    http.perform(get("/api/health"))
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("UP"));
   }
 
@@ -210,5 +215,176 @@ class StoreIntegrationTest {
     http.perform(post("/api/admin/products").with(user(buyer)).with(csrf()))
         .andExpect(status().isForbidden());
     http.perform(post("/api/demo")).andExpect(status().isForbidden());
+  }
+
+  @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+
+  private Category saveCategory(Category c, int expected) throws Exception {
+    var result =
+        http.perform(
+                post("/api/admin/categories")
+                    .with(user(buyer).roles("ADMIN"))
+                    .with(csrf())
+                    .contentType("application/json")
+                    .content(json.writeValueAsBytes(c)))
+            .andExpect(status().is(expected))
+            .andReturn();
+    return expected == 200
+        ? json.readValue(result.getResponse().getContentAsByteArray(), Category.class)
+        : null;
+  }
+
+  @Test
+  void protectsTreeAndHidesArchivedBranches() throws Exception {
+    var root = new Category();
+    root.name = UUID.randomUUID().toString();
+    var saved = saveCategory(root, 200);
+    root.name = root.name.toUpperCase(Locale.ROOT);
+    saveCategory(root, 400);
+    var child = new Category();
+    child.name = root.name;
+    child.parentId = saved.id;
+    child = saveCategory(child, 200);
+    saved.parentId = child.id;
+    saveCategory(saved, 400);
+    saved.parentId = null;
+    http.perform(
+            delete("/api/admin/categories/" + saved.id + "?version=0")
+                .with(user(buyer).roles("ADMIN"))
+                .with(csrf()))
+        .andExpect(status().isBadRequest());
+    saved.archived = true;
+    saveCategory(saved, 200);
+    http.perform(get("/api/categories"))
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(child.name))));
+    http.perform(
+            delete("/api/admin/categories/" + child.id + "?version=0")
+                .with(user(buyer).roles("ADMIN"))
+                .with(csrf()))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void rejectsUnauthorizedOrCorruptMediaAndCsrf() throws Exception {
+    var bad =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "x.jpg", "image/jpeg", "broken".getBytes());
+    http.perform(multipart("/api/admin/media").file(bad).with(csrf()))
+        .andExpect(status().isUnauthorized());
+    http.perform(multipart("/api/admin/media").file(bad).with(user(buyer)).with(csrf()))
+        .andExpect(status().isForbidden());
+    http.perform(multipart("/api/admin/media").file(bad).with(user(buyer).roles("ADMIN")))
+        .andExpect(status().isForbidden());
+    http.perform(
+            multipart("/api/admin/media").file(bad).with(user(buyer).roles("ADMIN")).with(csrf()))
+        .andExpect(status().isBadRequest());
+    http.perform(post("/api/admin/categories").with(user(buyer)).with(csrf()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void uploadAndValidateAttributesAndVersion() throws Exception {
+    var c = new Category();
+    c.name = UUID.randomUUID().toString();
+    c.definitions =
+        List.of(new Category.Attribute("Size", "select", "", true, true, List.of("S", "M")));
+    c = saveCategory(c, 200);
+    var file =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file",
+            "test.webp",
+            "image/webp",
+            java.nio.file.Files.readAllBytes(
+                java.nio.file.Path.of("frontend/public/products/cup.webp")));
+    var result =
+        http.perform(
+                multipart("/api/admin/media")
+                    .file(file)
+                    .with(user(buyer).roles("ADMIN"))
+                    .with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn();
+    String key = json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    http.perform(get("/api/media/" + key))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/jpeg"));
+    var data =
+        new HashMap<String, Object>(
+            Map.of(
+                "categoryId",
+                c.id,
+                "name",
+                "Example",
+                "price",
+                9,
+                "stock",
+                1,
+                "imageKey",
+                key,
+                "gallery",
+                List.of(key),
+                "description",
+                "Test",
+                "specs",
+                Map.of("Size", "L")));
+    http.perform(
+            post("/api/admin/products")
+                .with(user(buyer).roles("ADMIN"))
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsBytes(data)))
+        .andExpect(status().isBadRequest());
+    data.put("specs", Map.of("Size", "M"));
+    var created =
+        http.perform(
+                post("/api/admin/products")
+                    .with(user(buyer).roles("ADMIN"))
+                    .with(csrf())
+                    .contentType("application/json")
+                    .content(json.writeValueAsBytes(data)))
+            .andExpect(status().isCreated())
+            .andReturn();
+    long id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+    data.put("version", 7);
+    http.perform(
+            put("/api/admin/products/" + id)
+                .with(user(buyer).roles("ADMIN"))
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsBytes(data)))
+        .andExpect(status().isConflict());
+    http.perform(
+            delete("/api/admin/categories/" + c.id + "?version=0")
+                .with(user(buyer).roles("ADMIN"))
+                .with(csrf()))
+        .andExpect(status().isBadRequest());
+    c.enabled = false;
+    saveCategory(c, 200);
+    http.perform(get("/api/products"))
+        .andExpect(
+            content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(key))));
+  }
+
+  @Test
+  void movesProductsAtomically() throws Exception {
+    Category c = new Category();
+    c.name = UUID.randomUUID().toString();
+    c = saveCategory(c, 200);
+    var second = product(2);
+    for (long version : List.of(5L, 0L)) {
+      var data = Map.of("categoryId", c.id, "versions", Map.of(product.id, 0, second.id, version));
+      http.perform(
+              post("/api/admin/reassign")
+                  .with(user(buyer).roles("ADMIN"))
+                  .with(csrf())
+                  .contentType("application/json")
+                  .content(json.writeValueAsBytes(data)))
+          .andExpect(status().is(version == 0 ? 200 : 409));
+      assertThat(products.findById(product.id).orElseThrow().categoryId)
+          .isEqualTo(version == 0 ? c.id : null);
+    }
   }
 }
