@@ -142,3 +142,7 @@ This is a single-instance portfolio demo with simulated payments. Sessions are k
 
 
 See [Sentry configuration and verification](SENTRY.md) for monitoring settings.
+
+## Phase 2 administration
+
+[Admin guide, API contracts, verification and V5 rollback](PHASE2.md). Open **Inventory** after administrator sign-in or use [Overview](http://localhost:8080/#/admin). Revenue is simulated. Settings, publication and fulfillment are stored in the database. No new runtime secrets are required.

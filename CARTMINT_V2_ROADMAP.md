@@ -5,7 +5,7 @@
 | 0 — Project audit | Reconcile upstream, inventory storage and security boundaries, run baseline suites. |
 | 1 — Product image management | Secure uploads, optimize, persist, reorder, replace and reclaim images. Verify gallery, bag and receipt. |
 | 1.1 — Dynamic category management | Migrate legacy labels, manage nested catalogs and attributes, test discovery and restart on disposable data. |
-| 2 — Advanced admin dashboard | After approval, add inventory alerts, order operations and audited changes. |
+| 2 — Advanced admin dashboard | Local implementation includes analytics, SKU variants, inventory movements, fulfillment, customers, media, settings and activity history. |
 | 3 — Premium storefront redesign | Prototype accessible discovery and checkout, measure conversion and web performance. |
 | 4 — Interactive 3D product experience | Optional optimized models with still-image and reduced-motion fallbacks. |
 | 5 — Backend and database optimization | Profile queries, paginate discovery, index facets, load-test catalog writes and checkout. |
@@ -31,4 +31,8 @@ Keep legacy keys and labels for compatibility. Avoid changing the checkout and m
 Phases 0, 1 and 1.1 implemented locally. MySQL and PostgreSQL tests, browser checkout,
 category and product creation, gallery edits, filters and restart checks passed.
 Live Cloudinary calls and production schema matching remain release checks.
-No production rollout was attempted. Phase 2 awaits approval.
+No production rollout was attempted. Phase 2 was authorized and implemented on the same local branch.
+
+## Phase 2 review
+
+V5 extends the existing modular application. The dashboard uses simulated paid orders, SKU-level stock and versioned catalog edits. See [the operations guide](PHASE2.md) for verification and recovery. Production migration, external media verification and rollout remain separate review gates. Phase 3 is paused pending explicit approval. No 3D viewer or real payment work has started.
