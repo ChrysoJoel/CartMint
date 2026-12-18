@@ -34,6 +34,7 @@ test("publish a nested collection and persist the gallery", async ({
     await click("Sign in");
     await page.getByRole("link", { name: "Inventory" }).click();
     await click("Categories");
+    await expect(page.locator("h1")).toHaveText("Categories");
     await label("Name").fill(parent);
     await label("featured").check();
     const transfer = await page.evaluateHandle(async () => {
@@ -59,6 +60,7 @@ test("publish a nested collection and persist the gallery", async ({
     await shot("category");
     await save("category", "Category saved.");
     await click("Products");
+    await expect(page.locator("h1")).toHaveText("Products");
     await label("Name").fill(title);
     await label("Category").selectOption({ label: parent + " / " + child });
     await label("Power (W)").fill("12");

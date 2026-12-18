@@ -330,7 +330,7 @@ export function Hero({ products }) {
         {s.live && p.modelId ? (
           <Stage item={p} hero />
         ) : (
-          <img src={imageUrl(s.poster || p.imageKey)} alt={p.name} />
+          <img fetchpriority="high" src={imageUrl(s.poster || p.imageKey)} alt={p.name} />
         )}
       </div>
       <div className="story">

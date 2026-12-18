@@ -7,10 +7,11 @@ export function useData(url, revision = 0) {
   useEffect(() => {
     if (!url) return;
     let live = true;
+    const controller = new AbortController();
     const t = setTimeout(
       () =>
         api
-          .get("/admin/" + url)
+          .get("/admin/" + url, {signal: controller.signal})
           .then((r) => {
             if (live) set({ url, data: r.data });
           })
@@ -21,6 +22,7 @@ export function useData(url, revision = 0) {
     );
     return () => {
       live = false;
+      controller.abort();
       clearTimeout(t);
     };
   }, [url, revision]);

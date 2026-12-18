@@ -11,7 +11,7 @@ import {
   useParams,
   useLocation,
 } from "react-router-dom";
-import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap/dist/css/bootstrap-reboot.min.css";
 import "./style.css";
 import { api, session, money, message, read, imageUrl } from "./store";
 import { Account, OrderDetail, OrderHistory } from "./screens";
@@ -143,6 +143,7 @@ function App() {
     sessionStorage.removeItem("cm.checkout");
     navigate("/orders/" + data.order.id);
   }
+  if (working && location.pathname.startsWith("/admin")) return <p role="status">Signing out…</p>;
   if (ready && location.pathname.startsWith("/admin"))
     return user?.role === "ADMIN" ? (
       <Admin {...{ refresh, user, settings }} logout={() => action(logOut)} />
