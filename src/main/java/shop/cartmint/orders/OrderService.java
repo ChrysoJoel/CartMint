@@ -22,7 +22,12 @@ public class OrderService {
 
   public record Checkout(
       @NotNull UUID requestKey,
-      @NotEmpty @Size(max = 40) List<@NotNull @Valid ItemRequest> items) {}
+      @NotEmpty @Size(max = 40) List<@NotNull @Valid ItemRequest> items,
+      @Pattern(regexp="[A-Z0-9_-]{0,32}") String coupon, UUID addressId) {
+    public Checkout(UUID key,List<ItemRequest> items){this(key,items,null,null);}
+  }
+  @org.springframework.beans.factory.annotation.Autowired Coupons coupons;
+  @org.springframework.beans.factory.annotation.Value("${PAYMENT_MODE:DEMO}") String mode;
 
   public enum Outcome {
     SUCCESS,
@@ -78,6 +83,7 @@ public class OrderService {
         items.entrySet().stream()
             .map(e -> e.getKey() + "x" + e.getValue())
             .collect(Collectors.joining(","));
+    if(request.addressId()!=null||request.coupon()!=null)signature+="|"+request.addressId()+"|"+request.coupon();
     String key = request.requestKey().toString();
     var prior =
         db.sql("SELECT id,cart_signature FROM shop_orders WHERE account_id=? AND request_key=?")
@@ -112,6 +118,15 @@ public class OrderService {
               p.category));
     }
     BigDecimal total = total(lines);
+    String address=null;
+    if(request.addressId()!=null)address=db.sql("SELECT details FROM addresses WHERE owner_id=? AND id=?").params(owner,request.addressId().toString()).query(String.class).optional().orElseThrow(()->missing("Address"));
+    BigDecimal discount=BigDecimal.ZERO;
+    if(request.coupon()!=null&&!request.coupon().isBlank()){
+      var quote=coupons.calculate(owner,request);
+      discount=quote.get("discount");total=total.subtract(discount);
+      if(total.compareTo(quote.get("total"))!=0)throw conflict("Prices changed");
+    }
+    if(mode.equals("RAZORPAY_TEST")&&(address==null||total.compareTo(BigDecimal.ONE)<0))throw conflict("Select an address and ensure at least INR 1 payable");
     var keys = new GeneratedKeyHolder();
     db.sql(
             "INSERT INTO shop_orders(account_id,request_key,cart_signature,status,total)"
@@ -119,6 +134,7 @@ public class OrderService {
         .params(owner, key, signature, total)
         .update(keys, "id");
     long id = Objects.requireNonNull(keys.getKey()).longValue();
+    coupons.db.update("UPDATE shop_orders SET delivery=?,coupon=?,discount=?,mode_name=? WHERE id=?",address,discount.signum()==0?null:request.coupon(),discount,mode,id);
     for (Line l : lines)
       db.sql(
               "INSERT INTO"
@@ -157,6 +173,7 @@ public class OrderService {
             .query(String.class)
             .optional()
             .orElseThrow(() -> missing("Order"));
+    if(!"DEMO".equals(coupons.db.queryForObject("SELECT mode_name FROM shop_orders WHERE id=?",String.class,id)))throw conflict("Use test checkout");
     if (status.equals("PAID")) return receipt(email, id);
     if (!db.sql("SELECT fulfillment FROM shop_orders WHERE id=?")
         .param(id)
@@ -165,6 +182,7 @@ public class OrderService {
         .equals("PENDING")) throw conflict("Order closed");
     String next = "PAYMENT_FAILED";
     if (outcome == Outcome.SUCCESS) {
+      coupons.redeem(id);
       var visible = categories.visibleIds();
       for (Line l : lines(id)) {
         Product p = products.lock(l.productId()).orElseThrow(() -> missing("Product"));
@@ -179,6 +197,8 @@ public class OrderService {
     db.sql("UPDATE shop_orders SET status=?,fulfillment=? WHERE id=?")
         .params(next, next.equals("PAID") ? "CONFIRMED" : "PENDING", id)
         .update();
+    coupons.db.update("INSERT INTO payment_events(id,order_id,kind) VALUES(?,?,?)",UUID.randomUUID().toString(),id,"DEMO_"+next);
+    if(next.equals("PAID"))coupons.db.update("UPDATE shop_orders SET paid_at=CURRENT_TIMESTAMP WHERE id=?",id);
     activity.log("Simulated payment", "Order " + id, status, next, null);
     return receipt(email, id);
   }

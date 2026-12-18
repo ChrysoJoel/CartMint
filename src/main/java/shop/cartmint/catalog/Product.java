@@ -48,6 +48,9 @@ public class Product {
           + " and v.enabled=true),0) else stock end)")
   @com.fasterxml.jackson.annotation.JsonIgnore
   public Long availableUnits;
+  @org.hibernate.annotations.Formula("(case when grouped then coalesce((select min(v.price) from products v where v.parent_id=id and v.enabled=true),price) else price end)")
+  @com.fasterxml.jackson.annotation.JsonIgnore public BigDecimal displayPrice;
+  @Column(name="specs",insertable=false,updatable=false) @com.fasterxml.jackson.annotation.JsonIgnore public String rawSpecs;
 
   public int stock;
   @Version public long version;
