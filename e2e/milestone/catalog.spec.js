@@ -68,7 +68,7 @@ test("publish a nested collection and persist the gallery", async ({
     await label("Price (₹)").fill("1490");
     await label("Stock").fill("12");
     await label("Product images").setInputFiles(
-      ["collection", "lamp", "tote"].map(file),
+      ["lamp", "collection", "tote"].map(file),
     );
     await expect(page.locator(".upload img")).toHaveCount(3);
     await button("Set primary").first().click();

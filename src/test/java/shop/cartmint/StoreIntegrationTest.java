@@ -387,4 +387,28 @@ class StoreIntegrationTest {
           .isEqualTo(version == 0 ? c.id : null);
     }
   }
+
+  @Test
+  void cleanupReclaimsOnlyUnreferencedFiles(
+      @Autowired org.springframework.jdbc.core.JdbcTemplate db,
+      @Autowired org.springframework.context.ApplicationContext context)
+      throws Exception {
+    var folder = java.nio.file.Files.createDirectories(java.nio.file.Path.of("target/test-media"));
+    String used = UUID.randomUUID().toString(), unused = UUID.randomUUID().toString();
+    for (String id : List.of(used, unused)) {
+      java.nio.file.Files.createFile(folder.resolve(id));
+      db.update(
+          "INSERT INTO media(id,provider,ready,created_at) VALUES (?,'local',true,?)",
+          id,
+          java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2))));
+    }
+    product.gallery = List.of(product.imageKey, used);
+    products.saveAndFlush(product);
+    org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+        context.getBean("mediaController"), "cleanup");
+    assertThat(folder.resolve(used)).exists();
+    assertThat(folder.resolve(unused)).doesNotExist();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM media WHERE id=?", Integer.class, unused))
+        .isZero();
+  }
 }
