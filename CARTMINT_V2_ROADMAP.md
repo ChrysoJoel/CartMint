@@ -6,8 +6,8 @@
 | 1 — Product image management | Secure uploads, optimize, persist, reorder, replace and reclaim images. Verify gallery, bag and receipt. |
 | 1.1 — Dynamic category management | Migrate legacy labels, manage nested catalogs and attributes, test discovery and restart on disposable data. |
 | 2 — Advanced admin dashboard | Local implementation includes analytics, SKU variants, inventory movements, fulfillment, customers, media, settings and activity history. |
-| 3 — Premium storefront redesign | Prototype accessible discovery and checkout, measure conversion and web performance. |
-| 4 — Interactive 3D product experience | Optional optimized models with still-image and reduced-motion fallbacks. |
+| 3 — Premium storefront redesign | Local themed storefront, campaigns, recommendations, wishlist, discovery and checkout. |
+| 4 — Interactive 3D product experience | V6 studio, self-contained models, SKU controls, original demo and still-image fallbacks. |
 | 5 — Backend and database optimization | Profile queries, paginate discovery, index facets, load-test catalog writes and checkout. |
 | 6 — Payments and business features | Verify signed payment callbacks, refunds, tax and fulfillment in a sandbox. |
 | 7 — Testing and production readiness | Rehearse restore, security, accessibility, observability and controlled rollout. |
@@ -35,4 +35,8 @@ No production rollout was attempted. Phase 2 was authorized and implemented on t
 
 ## Phase 2 review
 
-V5 extends the existing modular application. The dashboard uses simulated paid orders, SKU-level stock and versioned catalog edits. See [the operations guide](PHASE2.md) for verification and recovery. Production migration, external media verification and rollout remain separate review gates. Phase 3 is paused pending explicit approval. No 3D viewer or real payment work has started.
+V5 extends the existing modular application. The dashboard uses simulated paid orders, SKU-level stock and versioned catalog edits. See [the operations guide](PHASE2.md) for verification and recovery. Production migration, external media verification and rollout remain separate review gates. Phase 3 and Phase 4 were subsequently authorized together.
+
+## Phase 3 and 4 review
+
+See README for the local demonstration, supported model subset and V6 recovery. External storage, large-catalog profiling, real-device GPU testing and production rollout remain separate checks. Phase 5 is pending approval. Real payment work has not started.

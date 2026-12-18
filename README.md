@@ -146,3 +146,29 @@ See [Sentry configuration and verification](SENTRY.md) for monitoring settings.
 ## Phase 2 administration
 
 [Admin guide, API contracts, verification and V5 rollback](PHASE2.md). Open **Inventory** after administrator sign-in or use [Overview](http://localhost:8080/#/admin). Revenue is simulated. Settings, publication and fulfillment are stored in the database. No new runtime secrets are required.
+
+## Storefront and 3D studio
+
+Phases 3 and 4 add an image-first storefront. Use the theme switch in the header or mobile Shop menu. Device preferences, saved products and browsing history use local browser storage. Wishlist and history are separated by signed-in identity. They do not sync across devices. Click the bag icon for the full bag or the count for a drawer. A preview action also appears after adding an item.
+
+### Merchandising
+
+Open Admin → Products and expand **Homepage & 3D presentation**. Choose the main product, enable the carousel, enter the eyebrow and headline, set position (lower first) and choose a gallery poster. Use short copy for the best mobile layout. Save normally. A published and visible product in an enabled category is required. With no explicit campaigns the store draws up to three products without studio settings. The default carousel rotates every 8.5 seconds unless motion is reduced. Arrow keys operate the carousel while focused.
+
+New arrivals use descending product IDs. Best sellers rank units on paid orders, excluding cancelled and returned orders. Simulated sales count here. Trending prioritizes these products and fills remaining slots from the catalog. Without sales the storefront shows catalog picks. Recommendations use categories from local browsing history.
+
+### Model library
+
+Administrators can upload and preview models from Media Library or the product editor. Select an existing asset or upload a new one, set angle in degrees, scale in percent, auto-rotation and optional finish tint. Enable interactive homepage display separately. Assign another asset per variant in Configure. Otherwise it inherits the parent model. Save the product before deleting an old asset. Deletion is blocked while any SKU uses it. Posters must be in the gallery. An ordinary photograph works by itself.
+
+The supported subset is static glTF 2.0 geometry with standard materials, one binary buffer, one connected scene and no external resources. Use GLB or JSON glTF with application/octet-stream base64 data. Limit 8 MiB. No textures, animations, compressed extensions, skinning or morph targets. Use trusted original assets and check the preview. Model URLs are public media. Never upload confidential files. V6 stores model metadata and base64 chunks in the same database for both engines. Include these tables in backups and capacity planning. No new credentials required.
+
+The viewer loads separately from the grid and admin routes. The poster remains available while loading or on failure. Reduced motion disables automatic hero WebGL, slideshow and automatic spin. Explicit product viewing still works. Interact by dragging, pinching or using zoom, reset, rotation, fullscreen and optional color controls. Tint changes the preview only.
+
+### Local demo and verification
+
+The original Studio headphone model lives in frontend/demo/Studio.glb. Regenerate from frontend with node demo/headphones.mjs after npm ci. No sample data is installed by Flyway. For an optional demo, use a **separate empty disposable local Compose project** on loopback port 8091 with the test administrator from PHASE2.md. Install the e2e dependencies and Playwright Chromium. With CI_ADMIN_PASSWORD supplied in the shell, run node e2e/studio-demo.cjs from the repository root. This writes an actual test product, category, poster and model to the isolated project. Set OUT to an existing screenshot directory to record a preview. Never use a production database or production media credentials. Run the phase2 Playwright configuration for the additional storefront checks.
+
+### V6 recovery
+
+Back up V5 database and matching media before upgrading. V6 adds nullable product columns, a model index, a foreign key and two tables. It does not update existing catalog rows. Verify Flyway status, old products and orders, gallery integrity and a fresh model load after restart. MySQL DDL can auto-commit. If interrupted inspect schema state before any retry. Prefer a forward fix after new writes. For a rollback restore a consistent V5 database, matching media and V5 application to an isolated target, reconcile intervening transactions, and verify before cutover. Retain V6 data and model assets. Never edit applied migration checksums.
