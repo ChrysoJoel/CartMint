@@ -40,12 +40,22 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain filter(HttpSecurity http, HttpSessionSecurityContextRepository contexts)
       throws Exception {
+    http.csrf(c -> c.ignoringRequestMatchers(new org.springframework.security.web.util.matcher.AntPathRequestMatcher("/api/razorpay/webhook","POST")));
     http.securityContext(c -> c.securityContextRepository(contexts))
         .authorizeHttpRequests(
             a ->
                 a.requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.GET, "/api/products", "/api/session", "/api/health")
+                    .requestMatchers(HttpMethod.POST,"/api/razorpay/webhook").permitAll()
+                    .requestMatchers(HttpMethod.GET,"/api/discover","/api/ratings/*").permitAll()
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/settings",
+                        "/api/products",
+                        "/api/categories",
+                        "/api/media/**",
+                        "/api/session",
+                        "/api/health")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/login", "/api/register", "/api/demo")
                     .permitAll()
