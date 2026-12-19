@@ -765,3 +765,7 @@
 .boutique .summary .formgrid { margin-block: 12px; }
 .boutique .summary input:not([type=checkbox],[type=radio]) { max-width:100%; min-width:0; }
 .boutique .summary .my-3 { margin-block: 1rem; }
+/* Keep the entire compact touch target on the full bag route. */
+@media (max-width: 760px), (pointer: coarse) {
+  .boutique .baglink span { pointer-events: none; }
+}
