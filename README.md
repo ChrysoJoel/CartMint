@@ -83,7 +83,7 @@ VERIFY_RESTART=1 npx playwright test -c milestone.config.js --output=test-result
 | `src/main/java/shop/cartmint/auth` | Registration, form login, security, private demos and admin bootstrap |
 | `src/main/java/shop/cartmint/catalog` | JPA products, inventory validation and optimistic version checks |
 | `src/main/java/shop/cartmint/orders` | Checkout, payment, history and stock locking. JdbcClient handles explicit order SQL alongside JPA in Spring's transaction. |
-| `src/main/resources/db/migration` | Flyway schema and initial catalog |
+| `src/main/resources/db` | Flyway schema, initial catalog and [V7 compatibility](COMMERCE.md#v7-compatibility-on-tidb-mysql-and-postgresql) |
 | `frontend/src` | React Router screens, Axios session handling, storefront and inventory |
 | `src/test/java` | JUnit, MockMvc, Mockito, and MySQL concurrency tests |
 | `postman` | Importable local API walkthrough |

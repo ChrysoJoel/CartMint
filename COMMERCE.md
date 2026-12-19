@@ -32,3 +32,17 @@ Paths below are relative to /api. Browser writes retain session CSRF. Admin endp
 ## Migration and recovery
 
 V7__commerce.sql adds wishes, addresses, reviews, coupons, payment_events and refunds. Order snapshots, payment references, discount, refunded amount and expiry fields are additive. Existing values default to demo and zero adjustments. The migration preserves order and SKU IDs. Back up V6 database and matching media before applying V7. Check schema history, old order totals, gallery integrity and stock. MySQL DDL may auto-commit. Do not rerun partially applied statements blindly. Before rollback stop new writes and reconcile provider captures and outstanding reservations. Restore a matching V6 application, database and media copy to an isolated target. Preserve V7 records and reconcile new writes before any cutover. Prefer a forward fix after transactions have occurred.
+
+## V7 compatibility on TiDB, MySQL and PostgreSQL
+
+Use the Spring Boot application for migration and validation. The vendor V1 and shared V2–V6 and V8 locations are supplemented by exactly one V7 location in CommerceMigration. Never scan the entire db directory or use only the shared directory with the Flyway CLI.
+
+- A successful V7 history row with checksum 1976977207 selects the byte-identical SQL in db/v7-legacy. Existing V7 databases apply only V8. Existing V8 databases validate without replay.
+- Fresh installations and upgrades through V6 select db/v7-portable, checksum -1528393408. It adds provider_order and payment_ref before creating their unique indexes. The same script validates on subsequent starts.
+- The selector reads the default flyway_schema_history in the connection's current schema. It never writes history. Keep validation enabled. An unexpected checksum or failed migration requires investigation.
+
+Before upgrading, back up the database and matching media and rehearse on a private copy. If an earlier V7 attempt stopped partway, stop writes and compare schema, constraints and Flyway history to the backup. Recover into a separate clean target from the last consistent snapshot and reconcile intervening writes. Do not repair history or rerun partially committed DDL blindly. Older application images cannot validate the portable checksum. Use a matching application and database when rolling back.
+
+### Reproduce the matrix
+
+Use an isolated disposable database server on loopback with database creation privileges. Set MIGRATION_ENGINE to mysql, postgresql or tidb, MIGRATION_PORT to its local port and MIGRATION_USER and MIGRATION_PASSWORD privately. Run `mvn -Dtest=MigrationCompatibilityIT test` once per engine. Each invocation creates four unique fixture databases on the disposable server. Dispose of that server afterwards. The checksum rejection control changes only a newly created test fixture. The V7/V8 fixtures use the original SQL on MySQL and PostgreSQL and the split-index SQL on TiDB, where original V7 cannot execute.
