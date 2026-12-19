@@ -73,7 +73,7 @@ test('guest bag persists, recalculates and empties', async ({ page }) => {
 });
 
 test('grid reflows without horizontal overflow', async ({ page, isMobile }) => {
-  for (const width of isMobile ? [390, 320] : [1440, 768]) {
+  for (const width of isMobile ? [390, 361, 320] : [1440, 768]) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
