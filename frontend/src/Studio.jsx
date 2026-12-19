@@ -23,6 +23,7 @@ export function Stage({ item, hero = false }) {
       !window.WebGL2RenderingContext ||
       (hero &&
         (matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          matchMedia("(max-width: 767px)").matches ||
           navigator.connection?.saveData))
     )
       return;
@@ -54,6 +55,7 @@ export function Stage({ item, hero = false }) {
       {poster && (
         <img
           style={{ width: "100%", height: "100%", objectFit: "contain" }}
+          fetchpriority={hero ? "high" : "auto"}
           alt={item.name || ""}
           src={imageUrl(poster)}
         />
