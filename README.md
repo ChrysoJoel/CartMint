@@ -172,3 +172,7 @@ The original Studio headphone model lives in frontend/demo/Studio.glb. Regenerat
 ### V6 recovery
 
 Back up V5 database and matching media before upgrading. V6 adds nullable product columns, a model index, a foreign key and two tables. It does not update existing catalog rows. Verify Flyway status, old products and orders, gallery integrity and a fresh model load after restart. MySQL DDL can auto-commit. If interrupted inspect schema state before any retry. Prefer a forward fix after new writes. For a rollback restore a consistent V5 database, matching media and V5 application to an isolated target, reconcile intervening transactions, and verify before cutover. Retain V6 data and model assets. Never edit applied migration checksums.
+
+## Checkout, commerce and discovery
+
+See [COMMERCE.md](COMMERCE.md) for demo and test-only payment modes, coupons, address snapshots, moderation, tracking, invoices, refunds, API changes and V7 recovery. No live mode is supported.

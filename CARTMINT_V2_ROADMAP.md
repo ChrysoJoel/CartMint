@@ -39,4 +39,8 @@ V5 extends the existing modular application. The dashboard uses simulated paid o
 
 ## Phase 3 and 4 review
 
-See README for the local demonstration, supported model subset and V6 recovery. External storage, large-catalog profiling, real-device GPU testing and production rollout remain separate checks. Phase 5 is pending approval. Real payment work has not started.
+See README for the local demonstration, supported model subset and V6 recovery. External storage, large-catalog profiling, real-device GPU testing and production rollout remain separate checks. Phases 5 and 6 were subsequently authorized together.
+
+## Phase 5 and 6 local review
+
+V7 adds server-side catalog discovery, durable wishlists, addresses, discounts, moderation, shipping, invoices and demo or test payment accounting. See [commerce operations](COMMERCE.md). The shared catalog bootstrap still loads the collection. Provider sandbox verification and production-scale profiling remain open. Phase 7 awaits approval.
