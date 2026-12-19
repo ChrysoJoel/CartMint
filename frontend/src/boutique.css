@@ -154,7 +154,7 @@
   min-width: 20px;
   line-height: 20px;
   text-align: center;
-  transform-origin: right center;
+  transform-origin: right bottom;
   animation: pop 0.3s;
 }
 .signed,
