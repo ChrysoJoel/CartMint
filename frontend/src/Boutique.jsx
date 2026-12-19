@@ -280,7 +280,7 @@ export function Hero({ products }) {
     .filter((x) => x.studio?.hero)
     .sort((a, b) => a.studio.position - b.studio.position);
   const slides = picks.length
-    ? picks
+    ? [...picks,...products.filter(x=>!x.studio).slice(0,Math.max(0,3-picks.length))]
     : products.filter((x) => !x.studio).slice(0, 3);
   const n = slides.length,
     i = step % n,
