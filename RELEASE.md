@@ -13,3 +13,10 @@ Bring the catalog, administrative workflows, interactive viewer and simulated co
 - [ ] After explicit approval deploy the reviewed Docker revision manually. Check Flyway, /api/health, HTTPS cookies, authorization, media and the 3D hero.
 - [ ] Follow DEPLOYMENT_GUIDE.md for approved catalog installation. Verify Studio SKU and initial stock before setting DEMO_STUDIO_PRODUCT_ID. Test replenishment and cancellation on staging.
 - [ ] Stop on discrepancies. Follow ROLLBACK_GUIDE.md and reconcile recycled lines before reverting fulfillment code.
+
+## Scanner review
+
+Trivy flags Spring MVC 6.2.19 for CVE-2026-47884 and CVE-2026-47890. The store serves static React assets and JSON APIs. Source review found neither XsltView rendering nor server-sent events with view fragments. Keep both findings visible. Reassess before changing rendering or streaming. Require documented risk acceptance or a supported patched framework before public deployment. Avoid mixing Spring Framework 7 jars into Boot 3.5.
+
+- https://spring.io/security/cve-2026-47884/
+- https://spring.io/security/cve-2026-47890/
