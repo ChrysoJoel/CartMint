@@ -78,7 +78,7 @@ function App() {
   useEffect(() => {
     load();
   }, [load]);
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     sessionStorage.setItem("cm.cart", JSON.stringify(cart));
   }, [cart]);
   useEffect(() => {
