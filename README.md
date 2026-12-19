@@ -2,6 +2,27 @@
 
 CartMint is a general-purpose Java 21 store with nested categories, configurable product attributes and image galleries. React runs under the same origin as the Spring Boot API. MySQL or PostgreSQL stores users, catalog stock, order snapshots, and payment status.
 
+## Explore the store
+
+CartMint demonstrates a complete simulated purchase, from discovering a configurable product to tracking delivery. Browse without signing in. Try the interactive model, save a wishlist, enter a discount and download a demo invoice. Administrators manage variants, media, inventory, fulfillment, reviews, refunds and sales reports from the same application.
+
+![Studio H1 on the local storefront](docs/home1440.png)
+
+[Mobile preview](docs/home390.png) · [API guide](API_OVERVIEW.md) · [Release checklist](DEPLOYMENT_GUIDE.md) · [Recovery](ROLLBACK_GUIDE.md)
+
+```mermaid
+flowchart LR
+  A[React and Vite] -->|Session and CSRF| B[Spring Boot and Spring Security]
+  A --> C[Lazy Three.js viewer]
+  B --> D[Services and JPA]
+  D --> E[(MySQL or PostgreSQL)]
+  F[Flyway] --> E
+  B --> G[Persistent images]
+  B --> H[Demo payments or Razorpay test]
+```
+
+Catalog records link categories to products and SKUs. Order lines retain purchase facts independently of later edits. Database backups include model data. Back up image storage separately. See [readiness](PRODUCTION_READINESS.md) for verification scope.
+
 ## Run on your Mac
 
 1. Start Docker Desktop and wait until the engine is running.
@@ -167,7 +188,7 @@ The viewer loads separately from the grid and admin routes. The poster remains a
 
 ### Local demo and verification
 
-The original Studio headphone model lives in frontend/demo/Studio.glb. Regenerate from frontend with node demo/headphones.mjs after npm ci. No sample data is installed by Flyway. For an optional demo, use a **separate empty disposable local Compose project** on loopback port 8091 with the test administrator from PHASE2.md. Install the e2e dependencies and Playwright Chromium. With CI_ADMIN_PASSWORD supplied in the shell, run node e2e/studio-demo.cjs from the repository root. This writes an actual test product, category, poster and model to the isolated project. Set OUT to an existing screenshot directory to record a preview. Never use a production database or production media credentials. Run the phase2 Playwright configuration for the additional storefront checks.
+For the curated Studio H1 campaign follow [installation](DEPLOYMENT_GUIDE.md#studio-h1). The store and viewer run together on port 8080. The original model and poster are in frontend/demo. Regenerate geometry from frontend with node demo/headphones.mjs after npm ci. Flyway does not install the campaign. Keep automated test fixtures separate from the review store.
 
 ### V6 recovery
 

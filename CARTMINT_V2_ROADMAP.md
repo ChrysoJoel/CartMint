@@ -43,4 +43,8 @@ See README for the local demonstration, supported model subset and V6 recovery. 
 
 ## Phase 5 and 6 local review
 
-V7 adds server-side catalog discovery, durable wishlists, addresses, discounts, moderation, shipping, invoices and demo or test payment accounting. See [commerce operations](COMMERCE.md). The shared catalog bootstrap still loads the collection. Provider sandbox verification and production-scale profiling remain open. Phase 7 awaits approval.
+V7 adds server-side catalog discovery, durable wishlists, addresses, discounts, moderation, shipping, invoices and demo or test payment accounting. See [commerce operations](COMMERCE.md). The shared catalog bootstrap still loads the collection. Provider sandbox verification and production-scale profiling remain open. 
+
+## Phase 7 local release candidate
+
+The review store now serves Studio H1 on 8080. A private restore rehearsal preceded import. Use the Phase 7 verification package for exact results and the deployment and recovery guides for the remaining release gates. No production rollout or live payments are authorized.
