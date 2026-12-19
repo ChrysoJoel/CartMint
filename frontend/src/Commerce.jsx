@@ -430,10 +430,11 @@ export function Business({ id, admin = false, refresh }) {
               onClick={() => {
                 if (confirm("Record " + money(amount) + " refund?"))
                   run(async () => {
-                    await api.post("/admin" + base + "/refund", {
-                      key: crypto.randomUUID(),
-                      amount,
-                    });
+                    const pending = "cm.refund."+id+"."+Number(amount);
+                    const key=sessionStorage.getItem(pending)||crypto.randomUUID();
+                    sessionStorage.setItem(pending,key);
+                    await api.post("/admin" + base + "/refund", {key, amount});
+                    sessionStorage.removeItem(pending);
                     set("");
                   });
               }}

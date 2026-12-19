@@ -19,11 +19,13 @@ class Discovery implements WebMvcConfigurer {
  Map<String,Object> discover(@RequestParam Map<String,String> params,
    @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,
    @RequestParam(required=false) BigDecimal min,@RequestParam(required=false) BigDecimal max){
-  var visible=categories.visibleIds();
+  var visible=new HashSet<Long>();
   var nodes=categories.findAll();
+  boolean added=true;
+  while(added){added=false;for(var c:nodes)if(c.enabled&&!c.archived&&(c.parentId==null||visible.contains(c.parentId)))added|=visible.add(c.id);}
   var ids=new HashSet<Long>();
   String q=params.getOrDefault("q","").strip().toLowerCase(Locale.ROOT);
-  for(var c:nodes)if(c.name.toLowerCase(Locale.ROOT).contains(q))ids.add(c.id);
+  for(var c:nodes)if(!q.isEmpty()&&c.name.toLowerCase(Locale.ROOT).contains(q))ids.add(c.id);
   var scope=new HashSet<Long>();
   for(var c:nodes)if(c.id.toString().equals(params.get("category")))scope.add(c.id);
   for(var set:List.of(scope,ids)){

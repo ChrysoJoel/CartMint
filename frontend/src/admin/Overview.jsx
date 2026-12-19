@@ -111,7 +111,7 @@ export function Overview({ go, analytics, revision }) {
             />
           </>
         )}
-        {d && <Export name="sales" rows={chart} />}
+        {d && <Export name="sales" rows={chart} />}{analytics && !!d?.breakdown?.length && <Export name="settlement" rows={d.breakdown} />}
       </div>
       {loading || (
         <>

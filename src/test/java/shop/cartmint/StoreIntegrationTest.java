@@ -590,4 +590,9 @@ class StoreIntegrationTest {
  http.perform(get("/api/addresses").with(user(account()))).andExpect(jsonPath("$.length()").value(0));
  http.perform(post("/api/razorpay/webhook").header("X-Razorpay-Signature","invalid").content("{}")).andExpect(status().isBadRequest());
  }
+
+ @Test void mockedGateway(@Autowired org.springframework.jdbc.core.JdbcTemplate db)throws Exception{
+ long id=orders.checkout(buyer,cart(product,1)).order().id();
+ shop.cartmint.orders.PaymentFixture.exercise(db,orders,buyer,id,product.id);
+ }
 }
