@@ -30,6 +30,9 @@ public class OrderService {
   @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.JdbcTemplate sql;
   @org.springframework.beans.factory.annotation.Value("${PAYMENT_MODE:DEMO}") String mode;
 
+  @org.springframework.beans.factory.annotation.Value("${DEMO_STUDIO_PRODUCT_ID:0}")
+  private long demoStudioId;
+
   public enum Outcome {
     SUCCESS,
     FAIL
@@ -192,6 +195,16 @@ public class OrderService {
         if (p.stock < l.quantity()) throw conflict(p.name + " is out of stock");
         activity.stock(p.id, p.stock, p.stock - l.quantity(), "Order " + id);
         p.stock -= l.quantity();
+        // Only the operator-designated Studio unit can recycle a simulated sale.
+        if ("DEMO".equals(mode) && demoStudioId > 0 && p.id == demoStudioId
+            && p.parentId == null && "STUDIO-DEMO-01".equals(p.sku) && p.sku.equals(l.sku())) {
+          int marked = sql.update(
+              "UPDATE order_items SET demo_replenished=true WHERE order_id=? AND product_id=? AND demo_replenished=false",
+              id, p.id);
+          if (marked != 1) throw conflict("Unexpected demo order line");
+          activity.stock(p.id, p.stock, p.stock + l.quantity(), "Demo replenishment order " + id);
+          p.stock += l.quantity();
+        }
       }
       next = "PAID";
     }

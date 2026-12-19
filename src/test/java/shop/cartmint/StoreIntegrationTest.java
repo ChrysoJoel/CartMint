@@ -149,6 +149,38 @@ class StoreIntegrationTest {
   }
 
   @Test
+  void studioRecyclesEachPaidLineOnce(@Autowired org.springframework.jdbc.core.JdbcTemplate db)
+      throws Exception {
+    Product demo = product(1);
+    demo.sku = "STUDIO-DEMO-01";
+    products.saveAndFlush(demo);
+    var other = account();
+    var a = orders.checkout(buyer, cart(demo, 1)).order().id();
+    var b = orders.checkout(other, cart(demo, 1)).order().id();
+    var target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(orders);
+    org.springframework.test.util.ReflectionTestUtils.setField(target, "demoStudioId", demo.id);
+    try {
+      orders.pay(buyer, a, Outcome.FAIL);
+      assertThat(stock(demo)).isOne();
+      assertThat(race(() -> attempt(buyer, a), () -> attempt(other, b))).containsOnly("PAID");
+      assertThat(race(() -> attempt(buyer, a), () -> attempt(buyer, a))).containsOnly("PAID");
+      assertThat(stock(demo)).isOne();
+      fulfillment.advance(a, "CONFIRMED", "CANCELLED");
+      assertThat(stock(demo)).isOne();
+      assertThat(db.queryForObject(
+          "SELECT COUNT(*) FROM activity WHERE subject=? AND operation='Stock'",
+          Integer.class, "Product " + demo.id)).isEqualTo(4);
+    } finally {
+      org.springframework.test.util.ReflectionTestUtils.setField(target, "demoStudioId", 0L);
+    }
+    var ordinary = orders.checkout(buyer, cart(demo, 1)).order().id();
+    orders.pay(buyer, ordinary, Outcome.SUCCESS);
+    assertThat(stock(demo)).isZero();
+    fulfillment.advance(b, "CONFIRMED", "CANCELLED");
+    assertThat(stock(demo)).isZero();
+  }
+
+  @Test
   void twoBuyersOneUnitOnlyOnePays() throws Exception {
     Product last = product(1);
     String other = account();

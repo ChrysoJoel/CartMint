@@ -47,7 +47,7 @@ public class Fulfillment {
         && Set.of("CANCELLED", "RETURNED").contains(next)) {
       for (var line :
           db.queryForList(
-              "SELECT product_id,quantity FROM order_items WHERE order_id=? ORDER BY product_id",
+              "SELECT product_id,quantity FROM order_items WHERE order_id=? AND demo_replenished=false ORDER BY product_id",
               id)) {
         var p = products.lock(((Number) line.get("product_id")).longValue()).orElseThrow();
         int old = p.stock;

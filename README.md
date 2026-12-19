@@ -197,3 +197,9 @@ Back up V5 database and matching media before upgrading. V6 adds nullable produc
 ## Checkout, commerce and discovery
 
 See [COMMERCE.md](COMMERCE.md) for demo and test-only payment modes, coupons, address snapshots, moderation, tracking, invoices, refunds, API changes and V7 recovery. No live mode is supported.
+
+### Studio H1 demo inventory
+
+After installing Studio H1, verify its product ID, SKU STUDIO-DEMO-01 and positive starting stock. Set DEMO_STUDIO_PRODUCT_ID to that environment's verified ID and recreate the application with PAYMENT_MODE=DEMO. Leave the ID unset or zero to disable recycling. Never reuse this designation for merchandise.
+
+A successful simulated payment records the deduction and an equal replenishment under the same lock and transaction. V8 marks only recycled order lines so returns and cancellations cannot add them again, even after configuration changes. Historical lines default to ordinary stock behavior. Other products still consume inventory. Back up database and images before upgrading. After a recycled sale, do not run older fulfillment code against V8 data.
