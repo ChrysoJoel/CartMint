@@ -1,3 +1,4 @@
+import { Business } from "./Commerce";
 import React, { useEffect, useState } from "react";
 import {
   Link,
@@ -5,8 +6,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { reportUnexpected } from "./monitoring";
-import { api, session, message, money } from "./store";
+import { api, session, message, money, imageUrl } from "./store";
 
 function ErrorBox({ error }) {
   return error ? (
@@ -142,7 +142,9 @@ export function OrderHistory({ user }) {
           orders.map((o) => (
             <Link className="orderrow" key={o.id} to={"/orders/" + o.id}>
               <strong>Order #{o.id}</strong>
-              <span>{statuses[o.status]}</span>
+              <span>
+                {statuses[o.status]} · {o.fulfillment}
+              </span>
               <b>{money(o.total)} →</b>
             </Link>
           ))
@@ -197,10 +199,21 @@ export function OrderDetail({ user, refresh }) {
       {receipt ? (
         <div className="panel">
           <p className="state">{statuses[receipt.order.status]}</p>
+          <Business
+            id={id}
+            key={id + receipt.order.status}
+            refresh={() =>
+              api.get("/orders/" + id).then((r) => {
+                setReceipt(r.data);
+                refresh();
+              })
+            }
+          />
           {receipt.items.map((l) => (
             <div className="orderrow" key={l.productId}>
+              <img className="thumb" alt="" src={imageUrl(l.imageKey)} />
               <span>
-                {l.quantity} × {l.name}
+                {l.quantity} × {l.name} {l.choice}
               </span>
               <b>{money(l.price * l.quantity)}</b>
             </div>
@@ -209,7 +222,9 @@ export function OrderDetail({ user, refresh }) {
             <strong>Total</strong>
             <strong>{money(receipt.order.total)}</strong>
           </div>
-          {receipt.order.status === "PAID" ? (
+          {receipt.order.status === "PAID" ||
+          receipt.order.fulfillment === "CANCELLED" ||
+          receipt.order.mode === "RAZORPAY_TEST" ? (
             <Link to="/">Continue shopping →</Link>
           ) : (
             <div className="pay">
@@ -241,121 +256,4 @@ export function OrderDetail({ user, refresh }) {
     </div>
   );
 }
-const blank = {
-  name: "",
-  category: "Workspace",
-  description: "",
-  price: "",
-  stock: 0,
-  imageKey: "lamp",
-};
-export function Inventory({ user, products, refresh }) {
-  const [draft, setDraft] = useState({ ...blank }),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [saved, setSaved] = useState("");
-  if (user?.role !== "ADMIN")
-    return <div className="panel">Administrator access required.</div>;
-  function edit(p) {
-    setDraft({ ...p });
-    setError("");
-    setSaved("");
-  }
-  function field(key) {
-    return {
-      value: draft[key],
-      onChange: (e) => setDraft({ ...draft, [key]: e.target.value }),
-    };
-  }
-  async function save(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setSaved("");
-    try {
-      const data = {
-        ...draft,
-        price: Number(draft.price),
-        stock: Number(draft.stock),
-      };
-      if (draft.id) await api.put("/admin/products/" + draft.id, data);
-      else await api.post("/admin/products", data);
-      await refresh();
-      setDraft({ ...blank });
-      setSaved("Inventory saved.");
-    } catch (ex) {
-      setError(message(ex));
-      await refresh().catch(reportUnexpected);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="page">
-      <h1>Inventory</h1>
-      <div className="adminGrid">
-        <div className="panel">
-          <button className="secondary" onClick={() => edit(blank)}>
-            New product
-          </button>
-          {products.map((p) => (
-            <button key={p.id} className="inventoryRow" onClick={() => edit(p)}>
-              <strong>{p.name}</strong>
-              <span>{p.stock} in stock</span>
-            </button>
-          ))}
-        </div>
-        <form className="panel formgrid" onSubmit={save}>
-          <h2>{draft.id ? "Edit product" : "New product"}</h2>
-          <label>
-            Name
-            <input required maxLength={120} {...field("name")} />
-          </label>
-          <label>
-            Category
-            <input required maxLength={60} {...field("category")} />
-          </label>
-          <label>
-            Description
-            <textarea required maxLength={500} {...field("description")} />
-          </label>
-          <label>
-            Price (₹)
-            <input
-              type="number"
-              required
-              min=".01"
-              step=".01"
-              {...field("price")}
-            />
-          </label>
-          <label>
-            Stock
-            <input
-              type="number"
-              required
-              min="0"
-              step="1"
-              {...field("stock")}
-            />
-          </label>
-          <label>
-            Product image
-            <select {...field("imageKey")}>
-              {["notebooks", "lamp", "tote", "cup", "pens", "flask"].map(
-                (k) => (
-                  <option key={k}>{k}</option>
-                ),
-              )}
-            </select>
-          </label>
-          <ErrorBox error={error} />
-          {saved && <p role="status">{saved}</p>}
-          <button className="primary" disabled={busy}>
-            Save product
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
+export { Inventory } from "./inventory";

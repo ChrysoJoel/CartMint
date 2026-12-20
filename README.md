@@ -1,6 +1,27 @@
 # CartMint
 
-A Java 21 shopping application for desk goods, stationery, and daily carry. React runs under the same origin as the Spring Boot API. MySQL stores users, catalog stock, order snapshots, and payment status.
+CartMint is a general-purpose Java 21 store with nested categories, configurable product attributes and image galleries. React runs under the same origin as the Spring Boot API. MySQL or PostgreSQL stores users, catalog stock, order snapshots, and payment status.
+
+## Explore the store
+
+CartMint demonstrates a complete simulated purchase, from discovering a configurable product to tracking delivery. Browse without signing in. Try the interactive model, save a wishlist, enter a discount and download a demo invoice. Administrators manage variants, media, inventory, fulfillment, reviews, refunds and sales reports from the same application.
+
+![Studio H1 on the local storefront](docs/home1440.png)
+
+[Mobile preview](docs/home390.png) · [API guide](API_OVERVIEW.md) · [Release checklist](DEPLOYMENT_GUIDE.md) · [Recovery](ROLLBACK_GUIDE.md)
+
+```mermaid
+flowchart LR
+  A[React and Vite] -->|Session and CSRF| B[Spring Boot and Spring Security]
+  A --> C[Lazy Three.js viewer]
+  B --> D[Services and JPA]
+  D --> E[(MySQL or PostgreSQL)]
+  F[Flyway] --> E
+  B --> G[Persistent images]
+  B --> H[Demo payments or Razorpay test]
+```
+
+Catalog records link categories to products and SKUs. Order lines retain purchase facts independently of later edits. Database backups include model data. Back up image storage separately. See [readiness](PRODUCTION_READINESS.md) for verification scope.
 
 ## Run on your Mac
 
@@ -19,6 +40,34 @@ Select **Try demo** for a private customer session. Add a product, open **Bag**,
 
 Copy `.env.example` to `.env`. Set `ADMIN_EMAIL` to an unused email address and `ADMIN_PASSWORD` to at least 12 characters (up to 72 UTF-8 bytes). Run `docker compose up -d`, sign in with those credentials, and open **Inventory**. Add a product or change an existing price or stock count. An edit based on an outdated product version returns a conflict. Select the refreshed product before retrying. The initial admin is provisioned once. Changing the bootstrap password does not reset an existing account.
 
+## Catalog management
+
+1. Open **Inventory → Categories**. Choose a parent or Top level, then set the name, order, visibility and optional artwork. Feature a category to promote it on the home page. Archiving or disabling a category hides its entire branch. Move its products and children before deleting it.
+2. Add up to 24 attributes per category. Choose text, number, date, boolean or select. Enter comma-separated choices for select fields. Units are labels. Required and filterable are independent. Definitions apply directly to products assigned to this category. Define shared fields on each relevant child. Changes that invalidate assigned products are rejected.
+3. In **Products**, pick a category, enter values and upload one to twenty images. Use the arrows to reorder. Primary selection is independent of order. Replacing a primary keeps that slot primary. Removing it promotes the first remaining image. Select inventory checkboxes to move up to 200 products together. Moves preserve existing values and fail atomically on incompatible attributes or stale versions.
+4. Search by category or product, browse the category cards and use the filters. Counts include descendants. Open any product for the complete gallery. Orders show the current primary photo alongside the original purchased name and price.
+
+### Media configuration
+
+Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET together in the server environment for persistent hosted storage. Never expose them to Vite. The signed upload and destroy calls use the cartmint folder with random IDs. Delivery is public. Partial settings prevent startup. A failed cloud write reports an error and never silently switches storage providers.
+
+With all three unset, the JVM writes to MEDIA_DIR (default media). Compose mounts cartmint-media at /app/media for UID 10001. Preserve the volume across rebuilds. A container's temporary filesystem alone cannot guarantee persistence. Keep the original storage mounted when changing providers. Switching providers does not migrate earlier objects.
+
+Upload JPG, PNG or WebP up to 8 MiB, 16 megapixels and 10,000 pixels per side. The server decodes and re-encodes a still JPEG up to 1,800 pixels on the long side, removing metadata and flattening transparency onto white. Uploads are staged before saving. Hourly cleanup reclaims up to 100 unreferenced files at least 24 hours old per pass, retrying failed deletions. This interval runs from upload time. Save drafts promptly.
+
+### Database and verification
+
+Use DB_URL, DB_USER and DB_PASSWORD. A PostgreSQL JDBC URL starts with jdbc:postgresql:// and a MySQL URL starts with jdbc:mysql://. See [migration and recovery](OPERATIONS.md) and [roadmap](CARTMINT_V2_ROADMAP.md). Only use disposable databases for tests. Both vendors support TEST_DB_URL, TEST_DB_USER and TEST_DB_PASSWORD.
+
+For the separate catalog browser test, start an isolated local app at 127.0.0.1 port 8080 with a fresh database, local media, ADMIN_EMAIL set to ci-admin@example.invalid and a randomly generated ADMIN_PASSWORD. Export that password as CI_ADMIN_PASSWORD only in the test shell. Run the original tests before the catalog test because the latter adds records. In e2e after npm ci and installing Playwright Chromium, run the following commands with a unique CATALOG_RUN. Restart only the isolated app between invocations, retaining its database and media. The second pass creates another simulated order.
+
+```bash
+export CATALOG_RUN="$(date +%s)"
+npx playwright test -c milestone.config.js --output=test-results/catalog
+# Restart the isolated app, then run
+VERIFY_RESTART=1 npx playwright test -c milestone.config.js --output=test-results/restart
+```
+
 ## How checkout works
 
 - The bag is held in browser session storage. The API accepts only product IDs and quantities, calculates the total in Java using BigDecimal, and records a snapshot of item names and prices.
@@ -34,7 +83,7 @@ Copy `.env.example` to `.env`. Set `ADMIN_EMAIL` to an unused email address and 
 | `src/main/java/shop/cartmint/auth` | Registration, form login, security, private demos and admin bootstrap |
 | `src/main/java/shop/cartmint/catalog` | JPA products, inventory validation and optimistic version checks |
 | `src/main/java/shop/cartmint/orders` | Checkout, payment, history and stock locking. JdbcClient handles explicit order SQL alongside JPA in Spring's transaction. |
-| `src/main/resources/db/migration` | Flyway schema and initial catalog |
+| `src/main/resources/db` | Flyway schema, initial catalog and [V7 compatibility](COMMERCE.md#v7-compatibility-on-tidb-mysql-and-postgresql) |
 | `frontend/src` | React Router screens, Axios session handling, storefront and inventory |
 | `src/test/java` | JUnit, MockMvc, Mockito, and MySQL concurrency tests |
 | `postman` | Importable local API walkthrough |
@@ -51,7 +100,7 @@ Prefer `bash ci/backend.sh` for a disposable test database, including on Docker 
 
 | Check | Work performed | Evidence |
 |---|---|---|
-| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest, StoreIntegrationTest and MonitoringTest. | surefire XML |
+| Backend | Temurin 21, cached Maven dependencies, clean verify against a new MySQL 8.4 instance. Surefire runs CheckoutUnitTest, StoreIntegrationTest, MediaTest and MonitoringTest. | surefire XML |
 | Frontend | Node 22, npm cache keyed by the frontend lockfile, npm ci, required ESLint, Vitest and React Testing Library checks, Vite production build | Step logs |
 | Docker and Playwright | Validate base and CI Compose files, build the multi-stage image, check health and catalog, run Chromium desktop and mobile tests using the separately locked e2e dependencies | playwright HTML report with failure screenshots and guest-only traces |
 | verify | Requires all three results to be successful, including after failures or skips | Aggregate merge check |
@@ -108,9 +157,49 @@ After a successful run, open [Settings → Branches](https://docs.github.com/en/
 
 Follow the [production checklist and rollback runbook](OPERATIONS.md) before any merge or release. CI is isolated and has no deployment job. Render can deploy independently.
 
-Build the root Dockerfile on a host that runs containers and connect a persistent MySQL 8.4 database. Supply a JDBC `DB_URL` for the provider endpoint, `DB_USER`, `DB_PASSWORD`, and its required TLS settings. For HTTPS set `COOKIE_SECURE=true`. The app uses `PORT` if supplied, otherwise 8080. Check `GET /api/health` after startup and open the public root URL to start the demo. The local Compose configuration binds only to loopback on your Mac.
+Build the root Dockerfile and connect a persistent PostgreSQL database or an existing verified MySQL database. Supply a JDBC `DB_URL` for the provider endpoint, `DB_USER`, `DB_PASSWORD`, and its required TLS settings. For HTTPS set `COOKIE_SECURE=true`. The app uses `PORT` if supplied, otherwise 8080. Check `GET /api/health` after startup and open the public root URL to start the demo. The local Compose configuration binds only to loopback on your Mac.
 
-This is a single-instance portfolio demo with simulated payments. Sessions are kept in application memory, so restarting the app signs users out. Orders and stock persist in MySQL. Guest records persist and demo purchases consume real demo stock; replenish inventory through the admin screen. The shop uses six bundled product illustrations and does not collect payment credentials.
+This is a single-instance portfolio demo with simulated payments. Sessions are kept in application memory, so restarting the app signs users out. Orders and stock persist in the configured database. Guest records persist and demo purchases consume real demo stock; replenish inventory through the admin screen. The shop retains the original illustrations and accepts administrator uploads. Payments are simulated.
 
 
 See [Sentry configuration and verification](SENTRY.md) for monitoring settings.
+
+## Phase 2 administration
+
+[Admin guide, API contracts, verification and V5 rollback](PHASE2.md). Open **Inventory** after administrator sign-in or use [Overview](http://localhost:8080/#/admin). Revenue is simulated. Settings, publication and fulfillment are stored in the database. No new runtime secrets are required.
+
+## Storefront and 3D studio
+
+Phases 3 and 4 add an image-first storefront. Use the theme switch in the header or mobile Shop menu. Device preferences, saved products and browsing history use local browser storage. Wishlist and history are separated by signed-in identity. They do not sync across devices. Click the bag icon for the full bag or the count for a drawer. A preview action also appears after adding an item.
+
+### Merchandising
+
+Open Admin → Products and expand **Homepage & 3D presentation**. Choose the main product, enable the carousel, enter the eyebrow and headline, set position (lower first) and choose a gallery poster. Use short copy for the best mobile layout. Save normally. A published and visible product in an enabled category is required. With no explicit campaigns the store draws up to three products without studio settings. The default carousel rotates every 8.5 seconds unless motion is reduced. Arrow keys operate the carousel while focused.
+
+New arrivals use descending product IDs. Best sellers rank units on paid orders, excluding cancelled and returned orders. Simulated sales count here. Trending prioritizes these products and fills remaining slots from the catalog. Without sales the storefront shows catalog picks. Recommendations use categories from local browsing history.
+
+### Model library
+
+Administrators can upload and preview models from Media Library or the product editor. Select an existing asset or upload a new one, set angle in degrees, scale in percent, auto-rotation and optional finish tint. Enable interactive homepage display separately. Assign another asset per variant in Configure. Otherwise it inherits the parent model. Save the product before deleting an old asset. Deletion is blocked while any SKU uses it. Posters must be in the gallery. An ordinary photograph works by itself.
+
+The supported subset is static glTF 2.0 geometry with standard materials, one binary buffer, one connected scene and no external resources. Use GLB or JSON glTF with application/octet-stream base64 data. Limit 8 MiB. No textures, animations, compressed extensions, skinning or morph targets. Use trusted original assets and check the preview. Model URLs are public media. Never upload confidential files. V6 stores model metadata and base64 chunks in the same database for both engines. Include these tables in backups and capacity planning. No new credentials required.
+
+The viewer loads separately from the grid and admin routes. The poster remains available while loading or on failure. Reduced motion disables automatic hero WebGL, slideshow and automatic spin. Explicit product viewing still works. Interact by dragging, pinching or using zoom, reset, rotation, fullscreen and optional color controls. Tint changes the preview only.
+
+### Local demo and verification
+
+For the curated Studio H1 campaign follow [installation](DEPLOYMENT_GUIDE.md#studio-h1). The store and viewer run together on port 8080. The original model and poster are in frontend/demo. Regenerate geometry from frontend with node demo/headphones.mjs after npm ci. Flyway does not install the campaign. Keep automated test fixtures separate from the review store.
+
+### V6 recovery
+
+Back up V5 database and matching media before upgrading. V6 adds nullable product columns, a model index, a foreign key and two tables. It does not update existing catalog rows. Verify Flyway status, old products and orders, gallery integrity and a fresh model load after restart. MySQL DDL can auto-commit. If interrupted inspect schema state before any retry. Prefer a forward fix after new writes. For a rollback restore a consistent V5 database, matching media and V5 application to an isolated target, reconcile intervening transactions, and verify before cutover. Retain V6 data and model assets. Never edit applied migration checksums.
+
+## Checkout, commerce and discovery
+
+See [COMMERCE.md](COMMERCE.md) for demo and test-only payment modes, coupons, address snapshots, moderation, tracking, invoices, refunds, API changes and V7 recovery. No live mode is supported.
+
+### Studio H1 demo inventory
+
+After installing Studio H1, verify its product ID, SKU STUDIO-DEMO-01 and positive starting stock. Set DEMO_STUDIO_PRODUCT_ID to that environment's verified ID and recreate the application with PAYMENT_MODE=DEMO. Leave the ID unset or zero to disable recycling. Never reuse this designation for merchandise.
+
+A successful simulated payment records the deduction and an equal replenishment under the same lock and transaction. V8 marks only recycled order lines so returns and cancellations cannot add them again, even after configuration changes. Historical lines default to ordinary stock behavior. Other products still consume inventory. Back up database and images before upgrading. After a recycled sale, do not run older fulfillment code against V8 data.
